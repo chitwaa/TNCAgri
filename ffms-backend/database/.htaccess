@@ -1,0 +1,4 @@
+# Schema dumps and lock files must never be downloadable
+<FilesMatch "\.(sql|md)$|^\.">
+    Require all denied
+</FilesMatch>

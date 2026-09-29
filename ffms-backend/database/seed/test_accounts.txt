@@ -1,0 +1,4 @@
+Test accounts created by the sample-data script (delete this file after use).
+
+agronomist   bwalya.mulenga@ffms.test   qsS784nvaXd6RH
+farm_owner   chileshe.banda@ffms.test   BAdGB52Uz9TMV4

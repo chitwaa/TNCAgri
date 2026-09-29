@@ -1,0 +1,13 @@
+ffms-backend/node_modules
+ffms-backend/dist
+ffms-backend/src
+ffms-backend/tests
+ffms-backend/.git
+ffms-backend/api/.ai_key
+ffms-backend/api/.env.local.php
+ffms-backend/api/.jwt_secret
+ffms-backend/database/*.sqlite
+ffms-backend/database/.setup_done
+.git
+.gitignore
+*.md

@@ -1,0 +1,193 @@
+/**
+ * Sprout — the full conversation page.
+ *
+ * The page opens as an empty conversation: a greeting, a few questions worth asking, and the box to
+ * type in. Nothing else. Everything that used to sit here permanently (the daily briefing, the earlier
+ * chats, the administrator switches) is still here, one click away in the bar at the top.
+ *
+ * The formatter, the source chips and the suggested questions are shared with the floating assistant
+ * (js/sprout.js) so the two behave identically. All the intelligence and all the access rules live on
+ * the server; nothing sensitive is decided here.
+ */
+(function () {
+    "use strict";
+    var p = FFMS.page, api = FFMS.api, esc = p.escHtml, S = FFMS.sprout;
+    var root = document.getElementById("aiRoot");
+    var convId = null;
+    try { convId = parseInt(sessionStorage.getItem("ffms_ai_conv") || "", 10) || null; } catch (e) {}
+
+    // ── Page shell: a slim bar, the conversation, the box to type in ──────────
+    root.innerHTML =
+        "<header class='ai-bar'>" +
+            "<span class='ai-bar-who'><span class='ai-mark'>" + FFMS.icon("sprout", 18) + "</span><strong>Sprout</strong></span>" +
+            "<div class='ai-bar-tools'>" +
+                "<button type='button' class='ai-tool' id='aiHistoryBtn' hidden aria-haspopup='listbox' aria-expanded='false'>" + FFMS.icon("history", 15) + "History</button>" +
+                "<button type='button' class='ai-tool' id='aiNew' hidden>" + FFMS.icon("plus", 15) + "New chat</button>" +
+                "<button type='button' class='ai-tool ai-tool-icon' id='aiCog' hidden title='Assistant settings' aria-label='Assistant settings'>" + FFMS.icon("cog", 16) + "</button>" +
+            "</div>" +
+            "<div class='ai-menu' id='aiHistoryMenu' role='listbox' hidden></div>" +
+        "</header>" +
+        "<div id='aiNotice'></div>" +
+        "<section class='ai-admin' id='aiAdmin' hidden></section>" +
+        "<div class='ai-stage' id='aiStage'><div class='ai-thread' id='aiThread'></div></div>" +
+        "<form id='aiForm' class='ai-composer'>" +
+            "<textarea id='aiInput' rows='1' maxlength='1200' placeholder='Ask Sprout about your farm' aria-label='Your question'></textarea>" +
+            "<button type='submit' class='ai-send' id='aiSend' aria-label='Send'>" + FFMS.icon("send", 18) + "</button>" +
+        "</form>" +
+        "<p class='ai-foot'>Sprout answers from your own records and shows what each answer is based on. Your question and those records are sent to Google's Gemini service, so check anything important. " +
+        "<a href='advisor.php'>See the rule-based advice</a>.</p>";
+
+    var stage = document.getElementById("aiStage"), thread = document.getElementById("aiThread");
+    var input = document.getElementById("aiInput"), sendBtn = document.getElementById("aiSend");
+    var newBtn = document.getElementById("aiNew"), histBtn = document.getElementById("aiHistoryBtn"), histMenu = document.getElementById("aiHistoryMenu");
+
+    function scrollDown() { stage.scrollTop = stage.scrollHeight; }
+
+    // ── The empty state: a welcome and a few things worth asking ──────────────
+    function showWelcome() {
+        var name = S.firstName();
+        var chips = S.suggestions(4).map(function (q) {
+            return "<button type='button' class='ai-prompt' data-q='" + esc(q) + "'>" + esc(q) + FFMS.icon("chevron", 15) + "</button>";
+        }).join("");
+        var brief = p.can("advisor", "view")
+            ? "<button type='button' class='ai-prompt is-lead' data-brief='1'>" + FFMS.icon("sun", 16) + "Today's briefing" + FFMS.icon("chevron", 15) + "</button>"
+            : "";
+        thread.innerHTML =
+            "<div class='ai-hello'>" +
+                "<span class='ai-hello-mark'>" + FFMS.icon("sprout", 30) + "</span>" +
+                "<h1>" + esc(S.greeting() + (name ? ", " + name : "")) + "</h1>" +
+                "<p>Ask me anything about your farm &mdash; crops, weather, stock, animals or your team. I answer from your own records.</p>" +
+                "<div class='ai-prompts'>" + brief + chips + "</div>" +
+            "</div>";
+        started = false;
+    }
+
+    function bubble(kind, html, extra) {
+        var el = document.createElement("div");
+        el.className = "ai-msg ai-" + kind + (extra ? " " + extra : "");
+        el.innerHTML = html;
+        thread.appendChild(el);
+        scrollDown();
+        return el;
+    }
+
+    // ── Asking ────────────────────────────────────────────────────────────────
+    var busy = false, started = false;
+    function begin() { if (!started) { thread.innerHTML = ""; started = true; } }
+
+    function ask(text) {
+        text = String(text || "").trim();
+        if (!text || busy) return;
+        begin();
+        busy = true; sendBtn.disabled = true; input.value = ""; autosize();
+        bubble("user", "<p>" + esc(text) + "</p>");
+        var wait = bubble("bot", "<div class='ai-typing'><span></span><span></span><span></span></div><small>Looking through your records…</small>", "is-wait");
+        api.post("/assistant/chat", { message: text, conversation_id: convId }).then(function (d) {
+            convId = d.conversation_id;
+            try { sessionStorage.setItem("ffms_ai_conv", String(convId)); } catch (e) {}
+            wait.className = "ai-msg ai-bot"; wait.innerHTML = S.answer(d);
+            newBtn.hidden = false;
+            loadHistory();
+        }).catch(function (err) {
+            wait.className = "ai-msg ai-bot ai-error";
+            wait.innerHTML = "<p>" + esc(err.message || "Something went wrong.") + "</p><button type='button' class='btn-secondary btn-sm' data-retry='" + esc(text) + "'>Try again</button>";
+        }).then(function () { busy = false; sendBtn.disabled = false; scrollDown(); input.focus(); });
+    }
+
+    // The daily briefing, kept out of the way until it is asked for (cached by the server for the day)
+    function briefing() {
+        if (busy) return;
+        begin();
+        busy = true; sendBtn.disabled = true;
+        bubble("user", "<p>What should I focus on today?</p>");
+        var wait = bubble("bot", "<div class='ai-typing'><span></span><span></span><span></span></div><small>Preparing your briefing…</small>", "is-wait");
+        api.get("/assistant/briefing").then(function (d) {
+            wait.className = "ai-msg ai-bot";
+            wait.innerHTML = S.answer(d) + (d.cached ? "<div class='cell-sub'>Prepared earlier today</div>" : "");
+            newBtn.hidden = false;
+        }).catch(function (e) {
+            wait.className = "ai-msg ai-bot ai-error";
+            wait.innerHTML = "<p>" + esc(e.message || "The briefing could not be prepared.") + "</p>";
+        }).then(function () { busy = false; sendBtn.disabled = false; scrollDown(); });
+    }
+
+    thread.addEventListener("click", function (e) {
+        if (e.target.closest("[data-brief]")) { briefing(); return; }
+        var q = e.target.closest("[data-q]"); if (q) { ask(q.getAttribute("data-q")); return; }
+        var r = e.target.closest("[data-retry]"); if (r) { r.closest(".ai-msg").remove(); ask(r.getAttribute("data-retry")); }
+    });
+    document.getElementById("aiForm").addEventListener("submit", function (e) { e.preventDefault(); ask(input.value); });
+    input.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(input.value); } });
+    function autosize() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 160) + "px"; }
+    input.addEventListener("input", autosize);
+
+    // ── Earlier conversations ─────────────────────────────────────────────────
+    function showThread(msgs) {
+        if (!msgs || !msgs.length) { showWelcome(); return; }
+        thread.innerHTML = ""; started = true;
+        msgs.forEach(function (m) {
+            if (m.role === "user") bubble("user", "<p>" + esc(m.content) + "</p>");
+            else bubble("bot", S.answer(m));
+        });
+        newBtn.hidden = false;
+        scrollDown();
+    }
+    function openConv(id) {
+        api.get("/assistant/conversations/" + id).then(function (msgs) {
+            convId = id;
+            try { sessionStorage.setItem("ffms_ai_conv", String(id)); } catch (e) {}
+            showThread(msgs);
+        }).catch(function () { convId = null; showWelcome(); });
+    }
+    function loadHistory() {
+        api.get("/assistant/conversations").then(function (list) {
+            histBtn.hidden = !list.length;
+            histMenu.innerHTML = list.map(function (c) {
+                return "<button type='button' role='option' data-conv='" + c.id + "'>" + esc(c.title) + "</button>";
+            }).join("");
+        }).catch(function () {});
+    }
+    function closeHistory() { histMenu.hidden = true; histBtn.setAttribute("aria-expanded", "false"); }
+    histBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var show = histMenu.hidden;
+        histMenu.hidden = !show; histBtn.setAttribute("aria-expanded", show ? "true" : "false");
+    });
+    histMenu.addEventListener("click", function (e) {
+        var b = e.target.closest("[data-conv]");
+        if (b) { closeHistory(); openConv(parseInt(b.getAttribute("data-conv"), 10)); }
+    });
+    document.addEventListener("click", function (e) { if (!e.target.closest("#aiHistoryMenu, #aiHistoryBtn")) closeHistory(); });
+    newBtn.addEventListener("click", function () {
+        convId = null;
+        try { sessionStorage.removeItem("ffms_ai_conv"); } catch (e) {}
+        showWelcome(); newBtn.hidden = true; input.focus();
+    });
+
+    // ── Status and administrator switches (behind the cog) ────────────────────
+    api.get("/assistant/settings").then(function (s) {
+        var n = document.getElementById("aiNotice");
+        if (!s.enabled) n.innerHTML = "<div class='wx-banner warn'>Sprout has been switched off by an administrator. You will see the rule-based advice instead.</div>";
+        else if (!s.configured) n.innerHTML = "<div class='wx-banner warn'>Sprout is not connected on this server yet. You will see the rule-based advice instead.</div>";
+        if (!s.can_manage) return;
+        var cog = document.getElementById("aiCog"), box = document.getElementById("aiAdmin");
+        cog.hidden = false;
+        box.innerHTML =
+            "<h3>Assistant settings</h3>" +
+            "<label class='pref-row'><input type='checkbox' id='aiOn'" + (s.enabled ? " checked" : "") + "><span><strong>Use Sprout</strong><small class='cell-sub'>Off means everyone sees the rule-based advice only.</small></span></label>" +
+            "<label class='pref-row'><input type='checkbox' id='aiFin'" + (s.share_finance ? " checked" : "") + "><span><strong>Let it look at finance figures</strong><small class='cell-sub'>Profit, invoices, loans and revenue are sent to the AI service only when this is on, and only for owners, accountants and administrators.</small></span></label>";
+        cog.addEventListener("click", function () { box.hidden = !box.hidden; });
+        function save() {
+            api.put("/assistant/settings", { enabled: document.getElementById("aiOn").checked, share_finance: document.getElementById("aiFin").checked })
+                .then(function () { p.showAlert("pageAlert", "Settings saved.", "success"); })
+                .catch(function (e) { p.showAlert("pageAlert", e.message, "error"); });
+        }
+        document.getElementById("aiOn").addEventListener("change", save);
+        document.getElementById("aiFin").addEventListener("change", save);
+    }).catch(function () {});
+
+    showWelcome();
+    loadHistory();
+    if (convId) openConv(convId);
+    input.focus();
+})();

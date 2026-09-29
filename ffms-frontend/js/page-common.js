@@ -1,0 +1,320 @@
+/**
+ * FFMS Page Common
+ * Shared by every module page: auth guard, permission-driven navigation, page access guard,
+ * topbar (user chip, farm switcher, alerts badge) and the FFMS.page helper set.
+ * Loaded after api.js and before the page-specific script.
+ *
+ * Permissions come from the server's RBAC matrix (GET /auth/permissions, cached at login).
+ * The API enforces them regardless - this file only makes the UI honest about what will work.
+ */
+
+(function (global) {
+    "use strict";
+
+    // ── Auth guard ────────────────────────────────────────────────────────────
+    if (!window.FFMS || !FFMS.api.requireAuth()) { window.FFMS_BLOCKED = true; return; }
+
+    var api  = FFMS.api;
+    var user = api.getUser();
+
+    // Session from before role permissions existed: fetch them once, then reload.
+    if (!api.getPermissions()) {
+        window.FFMS_BLOCKED = true;
+        api.loadPermissions().then(function () { window.location.reload(); })
+            .catch(function () { api.removeToken(); window.location.href = "login.php?expired=1"; });
+        return;
+    }
+
+    var ROLE_LABELS = {
+        admin: "Administrator", farm_owner: "Farm Owner", manager: "Farm Manager",
+        agronomist: "Agronomist", worker: "Farm Worker", accountant: "Accountant"
+    };
+    var linked = (sessionStorage.getItem("ffms_linked") || localStorage.getItem("ffms_linked")) === "1";
+
+    /** May the current role open a page/module? Labour also opens for a worker linked to an employee record. */
+    function canView(resource) {
+        if (resource === "employees|my_work") return api.can("employees") || (api.can("my_work") && linked);
+        return api.can(resource);
+    }
+
+    // ── Navigation: show only what this role may open ────────────────────────
+    document.querySelectorAll(".nav-link[data-resource]").forEach(function (a) {
+        var res = a.getAttribute("data-resource");
+        var ok = canView(res);
+        a.classList.toggle("is-allowed", ok);
+        var alt = a.getAttribute("data-alt-label");
+        if (ok && alt && !api.can("employees")) {
+            var lab = a.querySelector(".nav-label");
+            if (lab) lab.textContent = alt;
+        }
+    });
+    document.querySelectorAll("[data-nav-group]").forEach(function (g) {
+        g.classList.toggle("is-empty", !g.querySelector(".nav-link.is-allowed"));
+    });
+
+    // ── Page guard: a role that may not view this page never gets its scripts ──
+    var pageResource = document.body.getAttribute("data-page-resource");
+    if (pageResource && !canView(pageResource)) {
+        window.FFMS_BLOCKED = true;
+        var main = document.querySelector(".dashboard-content");
+        if (main) {
+            main.innerHTML =
+                "<div class='access-denied'>" +
+                "<div class='access-denied-icon'>" + FFMS.icon("lock", 26) + "</div>" +
+                "<h2>You don't have access to this page</h2>" +
+                "<p>Your role (" + (ROLE_LABELS[user && user.role] || (user && user.role) || "unknown") + ") is not permitted to view this section. " +
+                "If you think this is a mistake, ask a farm owner or administrator.</p>" +
+                "<a class='btn-primary' href='dashboard.php'>Back to dashboard</a></div>";
+        }
+    }
+
+    // ── Elements gated by data-can="resource:action" (e.g. Add buttons) ───────
+    document.querySelectorAll("[data-can]").forEach(function (el) {
+        var parts = el.getAttribute("data-can").split(":");
+        if (!api.can(parts[0], parts[1] || "view")) el.classList.add("is-forbidden");
+    });
+
+    // ── Topbar: user chip ────────────────────────────────────────────────────
+    var nameEl = document.getElementById("topbarUserName");
+    var roleEl = document.getElementById("topbarUserRole");
+    var avEl   = document.getElementById("userAvatar");
+    if (user) {
+        if (nameEl) nameEl.textContent = user.name;
+        if (roleEl) roleEl.textContent = ROLE_LABELS[user.role] || user.role;
+        if (avEl)   avEl.textContent = (user.name || "?").split(/\s+/).map(function (w) { return w.charAt(0); }).slice(0, 2).join("").toUpperCase();
+    }
+
+    // ── Topbar: farm switcher (scopes every list to one farm) ─────────────────
+    (function () {
+        var farms = api.getFarms();
+        var box = document.getElementById("farmSwitch");
+        var sel = document.getElementById("farmSelect");
+        if (!box || !sel || !farms.length) return;
+
+        var current = api.getFarmId();
+        if (current && !farms.some(function (f) { return String(f.id) === String(current); })) {
+            api.setFarmId(""); current = "";
+        }
+        sel.innerHTML = (farms.length > 1 ? "<option value=''>All my farms</option>" : "") +
+            farms.map(function (f) {
+                return "<option value='" + f.id + "'>" + String(f.name).replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</option>";
+            }).join("");
+        sel.value = current || (farms.length === 1 ? String(farms[0].id) : "");
+        if (farms.length === 1) sel.disabled = true;
+        box.style.display = "flex";
+        sel.addEventListener("change", function () {
+            api.setFarmId(sel.value);
+            window.location.reload();
+        });
+    })();
+
+    // ── Keep permissions honest: refresh in the background, reload if they changed ──
+    (function () {
+        var before = JSON.stringify(api.getPermissions()) + JSON.stringify(api.getFarms());
+        api.loadPermissions().then(function () {
+            var after = JSON.stringify(api.getPermissions()) + JSON.stringify(api.getFarms());
+            if (after !== before) window.location.reload();
+        }).catch(function () {});
+    })();
+
+    // ── Admin: pending account requests badge ─────────────────────────────────
+    if (api.can("account_requests", "list")) {
+        api.get("/account-requests?status=pending").then(function (requests) {
+            var count = Array.isArray(requests) ? requests.length : 0;
+            if (count > 0) {
+                var userLink = document.querySelector('a[href="users.php"] .nav-label');
+                if (userLink) userLink.innerHTML = "User Management <span class='notif-badge'>" + count + "</span>";
+            }
+        }).catch(function () {});
+    }
+
+    // ── Notification badge (unread count) ─────────────────────────────────────
+    api.get("/notifications").then(function (result) {
+        var count = (result && result.unread_count != null) ? result.unread_count : 0;
+        var badge = document.getElementById("notifBadge");
+        if (badge) {
+            badge.textContent = count > 99 ? "99+" : count;
+            badge.style.display = count > 0 ? "inline-block" : "none";
+        }
+    }).catch(function () {});
+
+    // ── Date label ────────────────────────────────────────────────────────────
+    var dateLabel = document.getElementById("currentDate");
+    if (dateLabel) {
+        dateLabel.textContent = new Date().toLocaleDateString("en-GB", {
+            weekday: "long", year: "numeric", month: "long", day: "numeric"
+        });
+    }
+
+    // ── Sidebar toggle (mobile): slide-in with a backdrop ─────────────────────
+    var menuBtn  = document.getElementById("menuBtn");
+    var sidebar  = document.getElementById("sidebar");
+    var backdrop = document.getElementById("sidebarBackdrop");
+    function setSidebar(open) {
+        if (!sidebar) return;
+        sidebar.classList.toggle("is-open", open);
+        if (backdrop) backdrop.classList.toggle("is-open", open);
+        document.body.classList.toggle("sidebar-open", open);
+    }
+    if (menuBtn && sidebar) {
+        menuBtn.addEventListener("click", function () { setSidebar(!sidebar.classList.contains("is-open")); });
+    }
+    if (backdrop) backdrop.addEventListener("click", function () { setSidebar(false); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") setSidebar(false); });
+
+    // ── Highlight active nav link ─────────────────────────────────────────────
+    var currentPage = window.location.pathname.split("/").pop();
+    document.querySelectorAll(".sidebar-nav .nav-link").forEach(function (a) {
+        a.classList.toggle("is-active", a.getAttribute("href") === currentPage);
+    });
+
+    // ── Logout ────────────────────────────────────────────────────────────────
+    var logoutLink = document.getElementById("logoutLink");
+    if (logoutLink) {
+        logoutLink.addEventListener("click", function (e) {
+            e.preventDefault();
+            if (window.confirm("Do you want to log out of TNC Agri?")) {
+                api.post("/auth/logout").catch(function () {});
+                api.removeToken();
+                window.location.href = "login.php";
+            }
+        });
+    }
+
+    // ── Expose helpers on global FFMS.page ───────────────────────────────────
+
+    function escHtml(str) {
+        return String(str == null ? "" : str)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+    }
+
+    function fmtDate(dateStr) {
+        if (!dateStr) return "—";
+        var d = new Date(dateStr);
+        if (isNaN(d)) return dateStr;
+        return d.toLocaleDateString("en-GB");
+    }
+
+    function fmtCurrency(n) {
+        return "K " + Number(n || 0).toLocaleString("en-GB", {
+            minimumFractionDigits: 2, maximumFractionDigits: 2
+        });
+    }
+
+    function fmtNum(n) {
+        if (n === null || n === undefined) return "—";
+        return Number(n).toLocaleString();
+    }
+
+    /** Show an inline page alert (error/success/warning). */
+    function showAlert(containerId, message, type) {
+        var el = document.getElementById(containerId);
+        if (!el) return;
+        el.className = "page-alert " + (type || "error");
+        el.textContent = message;
+        el.style.display = "block";
+        setTimeout(function () {
+            el.style.display = "none";
+        }, 5000);
+    }
+
+    /** Generic modal open/close. */
+    function openModal(overlayId) {
+        var el = document.getElementById(overlayId);
+        if (el) el.classList.add("is-open");
+    }
+
+    function closeModal(overlayId) {
+        var el = document.getElementById(overlayId);
+        if (el) el.classList.remove("is-open");
+    }
+
+    /** Populate a <select> from an array: [{id, name}] */
+    function populateSelect(selectId, items, valueKey, labelKey, placeholder, metaFn) {
+        var sel = document.getElementById(selectId);
+        if (!sel) return;
+        sel.innerHTML = "<option value=\"\">" + escHtml(placeholder || "Select…") + "</option>";
+        (items || []).forEach(function (item) {
+            var opt = document.createElement("option");
+            opt.value = item[valueKey];
+            opt.textContent = item[labelKey];
+            var meta = metaFn ? metaFn(item) : "";
+            if (meta) opt.setAttribute("data-meta", meta);
+            sel.appendChild(opt);
+        });
+    }
+
+    /** Create a status badge element string. */
+    function badge(text, cls) {
+        return "<span class=\"badge " + (cls || "badge-grey") + "\">" + escHtml(text) + "</span>";
+    }
+
+    function statusBadge(status) {
+        var map = {
+            active: "badge-green", alive: "badge-green", growing: "badge-green",
+            planned: "badge-blue", pending: "badge-yellow",
+            harvested: "badge-grey", sold: "badge-grey", delivered: "badge-grey",
+            inactive: "badge-grey", dead: "badge-grey", failed: "badge-red",
+            paid: "badge-green", maintenance: "badge-yellow",
+            present: "badge-green", absent: "badge-red", half_day: "badge-yellow",
+            done: "badge-green", received: "badge-green",
+            low: "badge-yellow", medium: "badge-yellow", high: "badge-red",
+            resolved: "badge-grey", open: "badge-red"
+        };
+        return badge(String(status == null ? "" : status).replace(/_/g, " "), map[status] || "badge-grey");
+    }
+
+    /** Confirm delete helper. */
+    function confirmDelete(label, onConfirm) {
+        if (window.confirm("Delete " + label + "? This cannot be undone.")) {
+            onConfirm();
+        }
+    }
+
+    /** Permission check against the server's RBAC matrix: can("crops", "update"). */
+    function can(resource, action) {
+        return FFMS.api.can(resource, action);
+    }
+
+    /** Get current user object. */
+    function currentUser() {
+        return FFMS.api.getUser();
+    }
+
+    /** Check if current user has one of these roles. */
+    function hasRole() {
+        var roles = Array.prototype.slice.call(arguments);
+        var u = currentUser();
+        if (!u) return false;
+        if (roles.indexOf("*") !== -1) return true;
+        return roles.indexOf(u.role) !== -1;
+    }
+
+    // ── Click outside modal overlay to close ─────────────────────────────────
+    document.addEventListener("click", function (e) {
+        if (e.target && e.target.classList && e.target.classList.contains("modal-overlay")) {
+            e.target.classList.remove("is-open");
+        }
+    });
+
+    global.FFMS.page = {
+        escHtml: escHtml,
+        fmtDate: fmtDate,
+        fmtCurrency: fmtCurrency,
+        fmtNum: fmtNum,
+        showAlert: showAlert,
+        openModal: openModal,
+        closeModal: closeModal,
+        populateSelect: populateSelect,
+        badge: badge,
+        statusBadge: statusBadge,
+        confirmDelete: confirmDelete,
+        currentUser: currentUser,
+        hasRole: hasRole,
+        can: can
+    };
+
+})(window);

@@ -1,0 +1,18 @@
+node_modules/
+dist/
+.env
+*.log
+.DS_Store
+
+# Database files
+database/ffms.sqlite
+database/*.sqlite
+
+# Sensitive
+api/config.local.php
+
+api/.jwt_secret
+
+# Secrets (never commit)
+api/.ai_key
+api/.jwt_secret

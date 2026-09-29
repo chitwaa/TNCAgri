@@ -1,0 +1,16 @@
+# FFMS Farm Management Frontend (XAMPP)
+Options -Indexes
+
+# Protect includes folder
+<FilesMatch "^\.">
+    Order allow,deny
+    Deny from all
+</FilesMatch>
+
+# ── HTTPS ───────────────────────────────────────────────────────────────────
+# See ffms-backend/HTTPS.md. To enforce https for every file (including login.php and register.php), remove the
+# leading "# " from the four lines below once a real certificate is installed on the server.
+# RewriteEngine On
+# RewriteCond %{HTTPS} off
+# RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=308]
+# The PHP pages and the API also redirect when the FORCE_HTTPS environment variable is true: SetEnv FORCE_HTTPS true

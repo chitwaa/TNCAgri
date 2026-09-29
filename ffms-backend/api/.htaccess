@@ -1,0 +1,4 @@
+# Never serve dot-files (e.g. .jwt_secret) over HTTP
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>

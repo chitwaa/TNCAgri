@@ -1,0 +1,15 @@
+# Secrets — never commit these
+ffms-backend/api/.ai_key
+ffms-backend/api/.env.local.php
+ffms-backend/api/.jwt_secret
+
+# Local dev artifacts
+ffms-backend/node_modules/
+ffms-backend/dist/
+ffms-backend/database/*.sqlite
+ffms-backend/database/.setup_done
+ffms-backend/api/uploads/photos/*
+!ffms-backend/api/uploads/photos/.gitkeep
+
+.DS_Store
+Thumbs.db

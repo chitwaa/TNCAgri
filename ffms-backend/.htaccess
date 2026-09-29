@@ -1,0 +1,21 @@
+# FFMS Web-ServerSide Apache Configuration (XAMPP)
+# Ensures all /api/* requests route to api/index.php
+# and React SPA catch-all works for dist/
+
+Options -Indexes
+RewriteEngine On
+
+# Handle CORS preflight
+RewriteCond %{REQUEST_METHOD} OPTIONS
+RewriteRule ^ - [R=200,L]
+
+# Route /api/* → api/index.php (preserves query string)
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^api/(.*)$ api/index.php [QSA,L]
+
+# SPA fallback: serve dist/index.html for non-API, non-file routes
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_URI} !^.*/api/
+RewriteRule ^(.*)$ dist/index.html [L]
