@@ -8,6 +8,7 @@
     <div class="summary-card"><div class="s-label">Sold</div><div class="s-value" id="sumSold">—</div></div>
 </div>
 
+
 <div class="page-header" data-lead>
     <h2>Animals</h2>
     <button class="btn-primary" id="btnAddAnimal" data-can="animals:create">+ Add Animal</button>

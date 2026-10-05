@@ -81,6 +81,7 @@ class AuthController extends BaseController {
 
         $token = JWT::generate($userPayload);
         Middleware::logAudit((int)$user['id'], 'LOGIN_SUCCESS', null, "User logged in with role: {$user['role']}");
+        $this->setPageCookie($token, !empty($body['remember']));
 
         $this->sendSuccess([
             'token' => $token,
@@ -192,7 +193,24 @@ class AuthController extends BaseController {
             }
             Middleware::logAudit($user['id'] ?? null, 'LOGOUT', null, "User logged out (session revoked)");
         }
+        $this->setPageCookie(null);
         $this->sendSuccess(['message' => 'Logged out successfully.']);
+    }
+
+    /**
+     * The app's pages check the session on the server before they render (ffms-frontend/includes/auth_guard.php),
+     * so the token also travels as an HttpOnly cookie. The API itself still only trusts the Bearer header.
+     * Remember me keeps the cookie for the token's lifetime; otherwise it ends with the browser session.
+     */
+    private function setPageCookie(?string $token, bool $remember = false): void {
+        if (PHP_SAPI === 'cli' || headers_sent()) return;
+        setcookie('ffms_auth_token', $token ?? '', [
+            'expires'  => $token === null ? time() - 3600 : ($remember ? time() + JWT_EXPIRY : 0),
+            'path'     => '/',
+            'secure'   => ffms_is_https(),
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
     }
 
     /**

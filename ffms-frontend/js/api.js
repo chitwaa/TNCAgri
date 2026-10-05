@@ -181,14 +181,6 @@
         });
     }
 
-    /** Authenticated image/file fetch for display: returns an object URL (images cannot send the bearer header themselves). */
-    function blobUrl(path) {
-        return fetch(API_BASE + path, { headers: { "Authorization": "Bearer " + getToken() } }).then(function (r) {
-            if (!r.ok) throw new Error(r.status === 404 ? "Photo not found." : "The photo could not be loaded.");
-            return r.blob();
-        }).then(function (b) { return URL.createObjectURL(b); });
-    }
-
     /** Authenticated file download (backups): fetch with the bearer token, then save the blob. */
     function download(path, fallbackName) {
         return fetch(API_BASE + path, { headers: { "Authorization": "Bearer " + getToken() } }).then(function (response) {
@@ -214,7 +206,6 @@
     var api = {
         get: function (path) { return request("GET", path); },
         post: function (path, body) { return request("POST", path, body); },
-        blob: blobUrl,
         put: function (path, body) { return request("PUT", path, body); },
         delete: function (path) { return request("DELETE", path); },
         download: download,

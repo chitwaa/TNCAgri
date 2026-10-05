@@ -43,6 +43,8 @@
 <!-- Summary cards (filled by JS) -->
 <div class="summary-row" id="reportSummaryRow" style="display:none;"></div>
 
+<section class="panel-card chart-panel" id="reportCharts" style="display:none;"><div class="card-head"><h3 id="reportChartTitle">Report chart</h3><div class="legend" id="reportChartLegend"></div></div><div class="chart-wrap"><canvas id="reportChartA"></canvas></div></section>
+
 <!-- Report output table -->
 <div id="reportOutput" style="display:none;">
     <div class="page-header" style="margin-top:4px;">

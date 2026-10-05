@@ -7,6 +7,7 @@
     <div class="summary-card" style="border-left-color:#e57373;"><div class="s-label">Low Stock</div><div class="s-value" id="sumLow" style="color:#b71c1c;">—</div></div>
 </div>
 
+
 <div class="page-header" data-lead>
     <h2>Inventory Items</h2>
     <button class="btn-primary" id="btnAddItem" data-can="inventory:create">+ Add Item</button>
@@ -94,7 +95,7 @@
         </div>
         <form id="stockForm">
             <input type="hidden" id="stockItemId">
-            <p id="stockItemName" style="margin-bottom:14px;font-weight:600;color:#2d4a33;"></p>
+            <p id="stockItemName" style="margin-bottom:14px;font-weight:600;color:#5a4030;"></p>
             <div class="form-row-2">
                 <div class="form-group"><label>Type</label>
                     <select id="stockType">

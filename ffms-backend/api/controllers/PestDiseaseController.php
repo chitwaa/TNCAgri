@@ -37,8 +37,7 @@ class PestDiseaseController extends BaseController {
 
     private function reportSelect(): string {
         return "
-            SELECT p.*, f.name as field_name, f.size_hectares, fm.name as farm_name, a.tag_number as animal_tag,
-                   (SELECT ph.id FROM photos ph WHERE ph.report_id = p.id ORDER BY ph.id DESC LIMIT 1) AS photo_id
+            SELECT p.*, f.name as field_name, f.size_hectares, fm.name as farm_name, a.tag_number as animal_tag
             FROM pest_disease_reports p
             LEFT JOIN fields f ON p.field_id = f.id
             LEFT JOIN farms fm ON f.farm_id = fm.id
@@ -325,8 +324,6 @@ class PestDiseaseController extends BaseController {
     public function deleteReport(int $id): void {
         $user = Middleware::authorize('pest_disease_reports', 'delete');
         $this->guard($user, 'pest', $id);
-        require_once __DIR__ . '/VisionController.php';
-        VisionController::purgeForReport($id);
         $stmt = $this->db->prepare("DELETE FROM pest_disease_reports WHERE id = ?");
         $stmt->execute([$id]);
         Middleware::logAudit($user['id'], 'PEST_REPORT_DELETE', $id, "Deleted pest/disease report ID {$id}");

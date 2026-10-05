@@ -33,6 +33,7 @@
     <div class="page-header">
         <h2>Active Users</h2>
     </div>
+
     <div class="search-bar">
         <input type="text" id="userSearch" placeholder="Search by name or email…">
         <select id="userRoleFilter">
@@ -95,7 +96,7 @@
             <h3>Approve Account Request</h3>
             <button class="modal-close" data-close="approveModal">&times;</button>
         </div>
-        <div id="approveUserInfo" style="background:#f4f9f4;border-radius:8px;padding:12px 14px;margin-bottom:16px;font-size:.93rem;color:#2d4a33;"></div>
+        <div id="approveUserInfo" style="background:#fff8ef;border-radius:8px;padding:12px 14px;margin-bottom:16px;font-size:.93rem;color:#5a4030;"></div>
         <div class="form-group">
             <label>Assign Role</label>
             <select id="approveRole">

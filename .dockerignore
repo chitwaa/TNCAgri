@@ -1,6 +1,3 @@
-ffms-backend/node_modules
-ffms-backend/dist
-ffms-backend/src
 ffms-backend/tests
 ffms-backend/.git
 ffms-backend/api/.ai_key

@@ -8,6 +8,7 @@
     <div class="summary-card" style="border-left-color:#f2b84b;"><div class="s-label">Follow-ups Due</div><div class="s-value" id="sumFollowups">—</div></div>
 </div>
 
+
 <div class="tabs">
     <button class="tab-btn is-active" data-tab="reports">Reports</button>
     <button class="tab-btn" data-tab="trends">Trends &amp; Costs</button>
@@ -17,10 +18,7 @@
 <div id="tab-reports">
     <div class="page-header">
         <h2>Pest &amp; Disease Reports</h2>
-        <div class="pt-actions">
-            <button class="btn-secondary" id="btnDiagnose" data-can="photos:analyze">Diagnose from photo</button>
-            <button class="btn-primary" id="btnAddReport" data-can="pest_disease_reports:create">+ Add Report</button>
-        </div>
+        <button class="btn-primary" id="btnAddReport" data-can="pest_disease_reports:create">+ Add Report</button>
     </div>
 
     <div id="followupBanner" class="followup-banner" style="display:none;"></div>
@@ -195,4 +193,4 @@
     </div>
 </div>
 
-<?php layoutFooter(['js/photo-diagnose.js', 'js/pests.js']); ?>
+<?php layoutFooter(['js/pests.js']); ?>

@@ -9,9 +9,12 @@
  *   ... page content ...
  *   <?php layoutFooter(['js/crops.js']); ?>
  *
- * The sidebar lists every module, but each link carries the RBAC resource it needs. js/page-common.js
- * shows only what the signed-in role may open (permissions come from the server's matrix), blocks
- * pages the role may not view, and fills in the user chip and farm switcher.
+ * The shell is a slim command bar along the bottom edge: Dashboard, Sprout and Planning sit in it directly, and each group of
+ * pages (Fields, Livestock ...) is a labelled button with a chevron that opens a list of its pages
+ * upward (js/shell.js: on hover, or on click/tap). Search, alerts, theme and the account menu sit at its right end.
+ * Each link carries the RBAC resource it needs. js/page-common.js shows only what the signed-in role may
+ * open (permissions come from the server's matrix), blocks pages the role may not view, and fills in the
+ * user card and farm switcher.
  */
 
 /** Asset URL with a version derived from the file's modified time, so browsers never serve stale JS/CSS after an update. */
@@ -49,9 +52,9 @@ function ffmsNav(): array {
             ['feeding.php',       'Feed &amp; Production', 'feed_logs',         'feed'],
         ],
         'Harvest &amp; stock' => [
-            ['harvest.php',       'Harvest',            'harvests',             'box'],
-            ['postharvest.php',   'Post-harvest',       'postharvest_records',  'archive'],
-            ['inventory.php',     'Inventory',          'inventory',            'archive'],
+            ['harvest.php',       'Harvest',            'harvests',             'harvest'],
+            ['postharvest.php',   'Post-harvest',       'postharvest_records',  'pack'],
+            ['inventory.php',     'Inventory',          'inventory',            'box'],
             ['warehouses.php',    'Storage',            'warehouses',           'warehouse'],
         ],
         'People &amp; equipment' => [
@@ -179,6 +182,32 @@ function ffmsIcon(string $key): string {
     return '<svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $p . '</svg>';
 }
 
+/**
+ * Font Awesome icon for the shell (sidebar, top bar, menus). Same keys as ffmsIcon(); the page bodies keep using
+ * the inline SVG set, so a button inside a page still looks the way it always has.
+ */
+function ffmsFa(string $key, string $extra = ''): string {
+    $names = [
+        'dashboard' => 'house',          'sprout'    => 'wand-magic-sparkles', 'bell'      => 'bell',
+        'calendar'  => 'calendar-days',  'map'       => 'border-all',          'crop'      => 'seedling',
+        'eye'       => 'microscope',     'drop'      => 'droplet',             'bug'       => 'bug',
+        'cloud'     => 'cloud-sun',      'livestock' => 'cow',                 'heart'     => 'heart-pulse',
+        'feed'      => 'bowl-food',      'harvest'   => 'wheat-awn',           'pack'      => 'boxes-packing',
+        'box'       => 'box',            'warehouse' => 'warehouse',           'users'     => 'people-group',
+        'clipboard' => 'clipboard-check','tool'      => 'tractor',             'gauge'     => 'gears',
+        'bag'       => 'cart-shopping',  'receipt'   => 'file-invoice-dollar', 'link'      => 'handshake',
+        'quote'     => 'file-signature', 'truck'     => 'truck-field',         'dollar'    => 'coins',
+        'wallet'    => 'wallet',         'chart'     => 'file-lines',          'shield'    => 'user-group',
+        'file'      => 'clock-rotate-left', 'search' => 'magnifying-glass',    'logout'    => 'arrow-right-from-bracket',
+        'pin'       => 'location-dot',   'chevdown'  => 'chevron-down',        'menu'      => 'bars',
+        'moon'      => 'moon',           'sun'       => 'sun',                 'expand'    => 'expand',
+        'user'      => 'user',           'leaf'      => 'leaf',               'power'     => 'power-off',
+        'chevup'    => 'chevron-up',
+    ];
+    if (!isset($names[$key])) return ffmsIcon($key);
+    return '<i class="' . ($extra !== '' ? $extra . ' ' : '') . 'fa-solid fa-' . $names[$key] . '" aria-hidden="true"></i>';
+}
+
 /** HTTPS redirect and security headers for every signed-in page (the API does the same for itself). */
 function ffmsSecureRequest(): void {
     $cfg = __DIR__ . '/../../ffms-backend/api/config.php';
@@ -196,9 +225,8 @@ function layoutHead(string $title, array $extraCss = [], string $bodyClass = '')
     <title>' . htmlspecialchars($title) . ' | TNC Agri</title>
     <link rel="icon" type="image/svg+xml" href="images/logo.svg">
     <script>(function(){try{var t=localStorage.getItem("ffms_theme");if(t!=="light"&&t!=="dark")t=window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&amp;display=swap">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <link rel="stylesheet" href="' . ffmsAsset('css/style.css') . '">
     <link rel="stylesheet" href="' . ffmsAsset('css/ui.css') . '">
 ';
@@ -216,96 +244,110 @@ function ffmsIconSized(string $key, int $size = 18): string {
     return str_replace(['class="nav-icon" ', 'width="18" height="18"'], ['', 'width="' . $size . '" height="' . $size . '"'], ffmsIcon($key));
 }
 
+/** The icon on each group button in the dock (keys of ffmsFa). */
+function ffmsGroupIcon(string $group): string {
+    static $icons = [
+        'Fields & crops' => 'crop', 'Livestock' => 'livestock', 'Harvest & stock' => 'harvest',
+        'People & equipment' => 'users', 'Money & trade' => 'dollar', 'Reports & admin' => 'chart',
+    ];
+    return $icons[$group] ?? 'dashboard';
+}
+
+/** The short name on a group button in the bar (the list it opens carries the full name). */
+function ffmsGroupShort(string $group): string {
+    static $short = [
+        'Fields & crops' => 'Fields', 'Livestock' => 'Livestock', 'Harvest & stock' => 'Harvest',
+        'People & equipment' => 'People', 'Money & trade' => 'Money', 'Reports & admin' => 'Reports',
+    ];
+    return $short[$group] ?? $group;
+}
+
 function layoutSidebar(string $activeHref = ''): void {
     $GLOBALS['ffms_active'] = $activeHref;
-    echo '<div class="sidebar-backdrop" id="sidebarBackdrop"></div>
-<aside class="sidebar" id="sidebar">
-    <a class="sidebar-brand" href="dashboard.php" aria-label="TNC Agri home">
-        <span class="brand-mark">' . ffmsLogo(36) . '</span>
-        <span class="brand-word"><b>TNC</b><em>Agri</em></span>
-    </a>
-    <div class="farm-switch" id="farmSwitch">' . ffmsIconSized('pin', 20) . '
-        <label for="farmSelect">Farm</label>
-        <select id="farmSelect" aria-label="Select farm" title="Switch farm"></select>
-    </div>
-    <nav class="sidebar-nav" aria-label="Main">
-        <button type="button" class="nav-link nav-search" data-cmdk-open aria-label="Search and jump to a page" title="Search">'
-        . ffmsIcon('search') . '<span class="nav-label">Search<kbd id="cmdkKey">Ctrl K</kbd></span></button>
-';
+
     $pageResource = '';
+    $direct = '';     // Main: Dashboard, Sprout, Planning, straight in the dock
+    $buttons = '';    // one button per other group
+    $flyouts = '';    // the list each button opens
+    $n = 0;
     foreach (ffmsNav() as $group => $items) {
         $plain = html_entity_decode($group);
-        $fixed = ($group === 'Main');
-        // The group holding the current page decides the first open state; js/shell.js remembers the rest.
-        $holdsPage = false;
-        foreach ($items as $it) { if ($it[0] === $activeHref) { $holdsPage = true; break; } }
-        $open = $fixed || $holdsPage;
-        // The dock (desktop) shows each group as one button with an icon and a one-word name; the drawer (phone) keeps the full title.
-        $dock = [
-            'Fields &amp; crops'    => ['crop', 'Fields'],
-            'Livestock'             => ['livestock', 'Livestock'],
-            'Harvest &amp; stock'   => ['box', 'Harvest'],
-            'People &amp; equipment'=> ['users', 'Team'],
-            'Money &amp; trade'     => ['wallet', 'Money'],
-            'Reports &amp; admin'   => ['chart', 'Admin'],
-        ][$group] ?? ['dashboard', $group];
-        echo '        <div class="nav-group' . ($open ? ' is-open' : '') . '" data-nav-group data-group="' . htmlspecialchars($plain) . '"' . ($fixed ? ' data-fixed' : '') . '>' . "\n";
-        if ($fixed) {
-            echo '            <div class="nav-group-title">' . $group . '</div>' . "\n";
-        } else {
-            echo '            <button type="button" class="nav-group-title" data-group-toggle aria-expanded="' . ($open ? 'true' : 'false') . '" aria-haspopup="true" title="' . htmlspecialchars($plain) . '">'
-               . ffmsIcon($dock[0]) . '<span class="gt-full">' . $group . '</span><span class="gt-short">' . $dock[1] . '</span>' . ffmsIconSized('chevdown', 15) . '</button>' . "\n";
-        }
-        echo '            <div class="nav-group-items" data-title="' . htmlspecialchars($plain) . '">' . "\n";
+        $isMain = ($group === 'Main');
+        $rows = '';
+        $hasActive = false;
         foreach ($items as $item) {
             [$href, $label, $resource, $icon] = $item;
             $alt = $item[4] ?? '';
-            $active = ($href === $activeHref) ? ' is-active' : '';
-            if ($href === $activeHref) {
+            $active = ($href === $activeHref);
+            if ($active) {
                 $pageResource = $resource;
                 $GLOBALS['ffms_crumb'] = [$plain, html_entity_decode($label)];
+                $hasActive = true;
             }
-            $badge = ($href === 'notifications.php') ? '<span class="notif-badge" id="notifBadge" style="display:none;">0</span>' : '';
-            echo '            <a href="' . $href . '" class="nav-link' . $active . '" data-resource="' . $resource . '"'
-               . ($active ? ' aria-current="page"' : '')
-               . ($alt !== '' ? ' data-alt-label="' . htmlspecialchars($alt) . '"' : '') . '>'
-               . ffmsIcon($icon) . '<span class="nav-label">' . $label . '</span>' . $badge . '</a>' . "\n";
+            if ($href === 'notifications.php') { continue; }   // Alerts: reached from the bell
+            $link = '<a href="' . $href . '" class="nav-link %CLASS%' . ($active ? ' is-active' : '') . '" data-resource="' . $resource . '"'
+                . ' data-group="' . htmlspecialchars($plain) . '"' . ($active ? ' aria-current="page"' : '')
+                . ($alt !== '' ? ' data-alt-label="' . htmlspecialchars($alt) . '"' : '') . '>'
+                . ffmsFa($icon, 'nav-icon') . '<span class="nav-label">' . $label . '</span></a>';
+            if ($isMain) { $direct .= str_replace('%CLASS%', 'dock-item', $link); }
+            else { $rows .= str_replace('%CLASS%', 'fly-item', $link); }
         }
-        echo '            </div>' . "\n        </div>" . "\n";
+        if ($isMain) { continue; }
+        $n++;
+        $id = 'fly-' . $n;
+        $buttons .= '<div class="dock-group" data-nav-group data-flyout="' . $id . '" data-group="' . htmlspecialchars($plain) . '">'
+            . '<button type="button" class="dock-group-btn' . ($hasActive ? ' has-active' : '') . '" aria-expanded="false" aria-haspopup="true" aria-controls="' . $id . '">'
+            . ffmsFa(ffmsGroupIcon($plain), 'dg-ico')
+            . '<span class="dg-label">' . ffmsGroupShort($plain) . '</span>' . ffmsFa('chevup', 'dg-chev') . '</button></div>';
+        $flyouts .= '<div class="fly" id="' . $id . '" role="menu" aria-label="' . htmlspecialchars($plain) . '" hidden>'
+            . '<div class="fly-title">' . $group . '</div>' . $rows . '</div>';
     }
-    echo '    </nav>
-    <div class="sidebar-foot">
-        <div class="user-btn" id="userMenu">
-            <span class="avatar" id="userAvatar">?</span>
-            <span class="user-meta"><strong id="topbarUserName">Loading...</strong><small id="topbarUserRole"></small></span>
+
+    echo $flyouts . '
+<div class="user-pop" id="userPop" role="menu" hidden>
+    <div class="up-head"><strong id="topbarUserName">Loading...</strong><small id="topbarUserRole"></small></div>
+    <button type="button" class="up-item up-mobile" data-cmdk-open>' . ffmsFa('search') . '<span>Search pages</span></button>
+    <button type="button" class="up-item up-mobile" data-theme-toggle>' . ffmsFa('moon') . '<span>Light / dark theme</span></button>
+    <button type="button" class="up-item" id="fullscreenBtn" aria-pressed="false">' . ffmsFa('expand') . '<span>Full screen</span></button>
+    <a href="#" id="logoutLink" class="up-item up-danger">' . ffmsFa('logout') . '<span>Log out</span></a>
+</div>
+<footer class="dock" id="dock" aria-label="Pages">
+    <div class="dock-left">
+        <div class="farm-switch" id="farmSwitch">' . ffmsFa('pin') . '
+            <label for="farmSelect">Farm</label>
+            <select id="farmSelect" aria-label="Select farm" title="Switch farm"></select>
         </div>
-        <a href="#" id="logoutLink" class="nav-link nav-logout" title="Log out">' . ffmsIcon('logout') . '<span class="nav-label">Log out</span></a>
     </div>
-</aside>
+    <nav class="dock-pages" id="dockPages" aria-label="Pages">' . $direct . $buttons . '</nav>
+    <div class="dock-tray">
+        <button type="button" class="dock-btn dock-find" data-cmdk-open title="Search (Ctrl K)" aria-label="Search and jump to a page">' . ffmsFa('search') . '</button>
+        <a href="notifications.php" class="dock-btn notification-btn" data-can="notifications:view" title="Alerts" aria-label="Alerts">' . ffmsFa('bell') . '<span class="notif-badge" id="notifBadge" style="display:none;">0</span></a>
+        <button type="button" class="dock-btn dock-theme" data-theme-toggle title="Switch to dark theme" aria-label="Switch to dark theme">' . ffmsFa('moon') . '</button>
+        <button type="button" class="dock-btn dock-user" id="userBtn" aria-expanded="false" aria-controls="userPop" title="Your account" aria-label="Your account"><span class="avatar" id="userAvatar">?</span></button>
+    </div>
+</footer>
 ';
     // Tell page-common.js which permission this page needs
     echo '<script>document.body.setAttribute("data-page-resource", ' . json_encode($pageResource) . ');</script>' . "\n";
 }
 
+/**
+ * The page header: a small group label, the title, a one-line description, and (on the right) the page's own actions.
+ * The dashboard fills in its greeting from js/dashboard.js; the assistant has its own header.
+ */
 function layoutTopbar(string $heading): void {
-    [$group, $label] = $GLOBALS['ffms_crumb'] ?? ['', $heading];
+    [$group] = $GLOBALS['ffms_crumb'] ?? [''];
     $active = $GLOBALS['ffms_active'] ?? '';
     $desc = ffmsPageDescriptions()[$active] ?? '';
-    // The desktop app has no top bar (the sidebar carries everything); this slim one only shows on phones.
     echo '<div class="dashboard-main">
-<header class="topbar">
-    <button type="button" class="tb-btn menu-btn" id="menuBtn" aria-label="Open menu" aria-controls="sidebar">' . ffmsIconSized('menu', 22) . '</button>
-    <span class="tb-title">' . htmlspecialchars($label) . '</span>
-    <button type="button" class="tb-btn" data-theme-toggle aria-label="Switch to dark theme">' . ffmsIconSized('moon', 21) . '</button>
-    <button type="button" class="tb-btn" data-cmdk-open aria-label="Search">' . ffmsIconSized('search', 21) . '</button>
-</header>
-<div class="utility-bar"><button type="button" class="theme-btn" data-theme-toggle aria-label="Switch to dark theme" title="Switch to dark theme">' . ffmsIconSized('moon', 18) . '</button></div>
 <main class="dashboard-content" id="main">
 ';
-    // The dashboard and the assistant carry their own headings, so they skip the standard title block.
-    if ($active !== 'dashboard.php' && $active !== 'assistant.php') {
-        echo '<div class="page-title" id="pageTitle"><div class="pt-text"><h1>' . htmlspecialchars($label) . '</h1>'
-           . ($desc !== '' ? '<p>' . htmlspecialchars($desc) . '</p>' : '') . '</div><div class="pt-actions" id="ptActions"></div></div>' . "\n";
+    if ($active !== 'assistant.php') {
+        echo '<header class="page-head" id="pageTitle"><div class="ph-text">'
+           . (($group !== '' && $group !== 'Main') ? '<p class="ph-crumb">' . htmlspecialchars($group) . '</p>' : '')
+           . '<h1 id="dashboardPageTitle">' . htmlspecialchars($heading) . '</h1>'
+           . '<p class="ph-desc" id="phDesc">' . htmlspecialchars($desc) . '</p></div>'
+           . '<div class="pt-actions" id="ptActions"></div></header>' . "\n";
     }
 }
 
@@ -318,12 +360,14 @@ function layoutFooter(array $scripts = []): void {
 </div><!-- .dashboard-main -->
 </div><!-- .dashboard-layout -->
 
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script src="' . ffmsAsset('js/api.js') . '"></script>
 <script src="' . ffmsAsset('js/icons.js') . '"></script>
 <script src="' . ffmsAsset('js/page-common.js') . '"></script>
 <script src="' . ffmsAsset('js/scroll-stability.js') . '"></script>
 <script src="' . ffmsAsset('js/searchable-select.js') . '"></script>
 <script src="' . ffmsAsset('js/shell.js') . '"></script>
+<script src="' . ffmsAsset('js/charts.js') . '"></script>
 <script src="' . ffmsAsset('js/sections.js') . '"></script>
 <script src="' . ffmsAsset('js/sprout.js') . '"></script>
 ';

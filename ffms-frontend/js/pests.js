@@ -185,7 +185,7 @@
             return "<tr>" +
                 "<td>" + p.fmtDate(r.date) + "</td>" +
                 "<td><span class='badge badge-blue'>" + esc(r.type) + "</span></td>" +
-                "<td><strong>" + esc(r.name) + "</strong>" + (r.photo_id ? " <button class='btn-photo' onclick='viewReportPhoto(" + r.id + "," + r.photo_id + ")' title='View the photo' aria-label='View the photo'>" + FFMS.icon("camera", 15) + "</button>" : "") + "</td>" +
+                "<td><strong>" + esc(r.name) + "</strong></td>" +
                 "<td><span class='badge " + (sevMap[r.severity] || "badge-grey") + "'>" + esc(r.severity) + "</span></td>" +
                 "<td>" + target + "</td>" +
                 "<td>" + treatment + "</td>" +
@@ -332,10 +332,7 @@
     });
 
     // ── Modal: add / edit ────────────────────────────────────────────────────
-    var pendingPhoto = null;   // a photo from "Diagnose from photo" waiting to be linked to the report being written
-
     function clearForm() {
-        pendingPhoto = null;
         ["reportId", "reportFinanceTxn", "reportName", "reportControl", "reportFieldId", "reportAnimalId",
          "reportTreatmentType", "reportTreatmentDetails", "reportTreatmentDate", "reportCost", "reportOutcome", "reportFollowup"]
             .forEach(function (i) { setVal(i, ""); });
@@ -357,26 +354,6 @@
         document.getElementById("reportModalTitle").textContent = "Add Report";
         p.openModal("reportModal");
     });
-
-    // Start a report from a photo diagnosis: the same form, pre-filled; the photo is attached when it is saved.
-    window.startReportFromPhoto = function (o) {
-        clearForm();
-        setVal("reportDate", today());
-        setVal("reportType", o.type || "pest");
-        setVal("reportName", o.name || "");
-        setVal("reportSeverity", o.severity || "medium");
-        setVal("reportFieldId", o.fieldId || "");
-        setVal("reportAnimalId", o.animalId || "");
-        setVal("reportControl", o.control || "");
-        document.getElementById("reportModalTitle").textContent = "Add Report (from photo)";
-        pendingPhoto = o.photoId || null;
-        p.openModal("reportModal");
-        loadAdvice();
-    };
-
-    var btnDiag = document.getElementById("btnDiagnose");
-    if (btnDiag) btnDiag.addEventListener("click", function () { FFMS.photoDiagnose.open(); });
-    window.viewReportPhoto = function (reportId, photoId) { FFMS.photoDiagnose.view(photoId, reportId); };
 
     window.editReport = function (id) {
         var r = reportStore[id]; if (!r) return;
@@ -432,12 +409,7 @@
             animal_id:         animalId ? parseInt(animalId, 10) : null
         };
         var req = id ? FFMS.api.put("/pest-disease-reports/" + id, payload) : FFMS.api.post("/pest-disease-reports", payload);
-        var photoToLink = !id ? pendingPhoto : null;
-        req.then(function (saved) {
-            if (photoToLink && saved && saved.id) {
-                FFMS.api.post("/vision/photos/" + photoToLink + "/link", { report_id: saved.id }).then(loadReports).catch(function () {});
-                pendingPhoto = null;
-            }
+        req.then(function () {
             p.closeModal("reportModal");
             p.showAlert("pageAlert", "Report saved.", "success");
             loadReports();

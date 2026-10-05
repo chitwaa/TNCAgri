@@ -98,7 +98,6 @@ require_once __DIR__ . '/controllers/AdvisorController.php';
 require_once __DIR__ . '/controllers/ExtraController.php';
 require_once __DIR__ . '/controllers/InsightController.php';
 require_once __DIR__ . '/controllers/AssistantController.php';
-require_once __DIR__ . '/controllers/VisionController.php';
 
 // Extract requested path
 $uri = $_SERVER['REQUEST_URI'] ?? '/';
@@ -460,15 +459,7 @@ try {
 
     // Fallback: 404 Not Found
     // 22. Spec-gap modules (invoices, loans, budgets, quotations, contracts, machinery, feed, planning ...)
-    elseif ($path === '/vision/diagnose' && $method === 'POST') {
-        (new VisionController())->diagnose();
-    } elseif ($path === '/vision/photos' && $method === 'GET') {
-        (new VisionController())->listForReport();
-    } elseif (preg_match('#^/vision/photos/(\d+)/image$#', $path, $m) && $method === 'GET') {
-        (new VisionController())->image((int)$m[1]);
-    } elseif (preg_match('#^/vision/photos/(\d+)/link$#', $path, $m) && $method === 'POST') {
-        (new VisionController())->link((int)$m[1]);
-    } elseif ($path === '/assistant/chat' && $method === 'POST') {
+    elseif ($path === '/assistant/chat' && $method === 'POST') {
         (new AssistantController())->chat();
     } elseif ($path === '/assistant/briefing' && $method === 'GET') {
         (new AssistantController())->briefing();

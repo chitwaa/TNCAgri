@@ -26,6 +26,7 @@
         <div class="summary-card" style="border-left-color:#f9a825;"><div class="s-label">Pending Tasks</div><div class="s-value" id="sumTasks">—</div></div>
     </div>
 
+
     <div class="tabs">
         <button class="tab-btn is-active" data-tab="team">Team</button>
         <button class="tab-btn" data-tab="tasks" data-can="employee_tasks:list">Tasks</button>

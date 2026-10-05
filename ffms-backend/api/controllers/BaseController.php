@@ -30,6 +30,41 @@ class BaseController {
     /**
      * Parse incoming JSON request body.
      */
+    /**
+     * Expected yield per hectare for a crop, as used by the crop prediction: the average harvested yield per
+     * hectare of that crop on the user's own farms, or a standard benchmark when there is no history yet.
+     * Returns [kg per hectare, number of past seasons it is based on].
+     */
+    protected function yieldPerHa(array $user, string $cropName): array {
+        static $cache = [];
+        $key = ($user['id'] ?? 0) . '|' . strtolower($cropName);
+        if (isset($cache[$key])) return $cache[$key];
+        $first = explode(' ', trim($cropName))[0];
+        $stmt = $this->db->prepare("
+            SELECT AVG(c2.yield_kg / CASE WHEN f2.size_hectares > 0 THEN f2.size_hectares ELSE 1 END) AS per_ha, COUNT(*) AS n
+            FROM crops c2 JOIN fields f2 ON c2.field_id = f2.id
+            WHERE (c2.crop_name LIKE ? OR c2.crop_name = ?) AND c2.yield_kg > 0 AND c2.status = 'harvested'
+              AND " . $this->scopeWhere($user, 'f2.farm_id'));
+        $stmt->execute(['%' . $first . '%', $cropName]);
+        $row = $stmt->fetch();
+        $perHa = !empty($row['per_ha']) ? (float)$row['per_ha'] : 0.0;
+        $n = (int)($row['n'] ?? 0);
+        if ($perHa <= 0) {
+            $benchmarks = ['maize' => 3800, 'corn' => 3800, 'tomato' => 18000, 'tomatoes' => 18000,
+                           'wheat' => 3200, 'soybean' => 2400, 'soybeans' => 2400, 'potato' => 16000];
+            $perHa = $benchmarks[strtolower($first)] ?? 3000.0;
+            $n = 0;
+        }
+        return $cache[$key] = [$perHa, $n];
+    }
+
+    /** Expected harvest (kg) of one crop row: yield per hectare times the area planted (the whole field when not recorded). */
+    protected function expectedYieldKg(array $user, array $crop): float {
+        [$perHa] = $this->yieldPerHa($user, (string)$crop['crop_name']);
+        $ha = (float)($crop['area_ha'] ?? 0) > 0 ? (float)$crop['area_ha'] : (float)($crop['size_hectares'] ?? 0);
+        return round($perHa * $ha, 2);
+    }
+
     protected function getJsonBody(): array {
         $raw = file_get_contents('php://input');
         if (empty($raw)) {

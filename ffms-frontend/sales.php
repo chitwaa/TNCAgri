@@ -1,6 +1,8 @@
 <?php include 'includes/layout.php'; layoutHead('Sales & Market'); layoutSidebar('sales.php'); layoutTopbar('Sales & Market'); ?>
 <div id="pageAlert" class="page-alert" style="display:none;"></div>
 
+<section class="panel-card chart-panel"><div class="card-head"><h3>Revenue by crop (ZMW)</h3></div><div class="chart-wrap"><canvas id="salesCropChart"></canvas></div></section>
+
 <div class="tabs">
     <button class="tab-btn is-active" data-tab="orders">Sales Orders</button>
     <button class="tab-btn" data-tab="customers">Customers</button>

@@ -4,24 +4,25 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>TNC Agri Setup</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&amp;display=swap">
     <link rel="stylesheet" href="css/style.css">
     <style>
-        body { background:#edf3ee; font-family:Arial,sans-serif; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; }
+        body { background:#edf3ee; font-family:'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; }
         .setup-card { background:#fff; border-radius:16px; padding:36px 32px; max-width:560px; width:100%; box-shadow:0 12px 32px rgba(0,0,0,.14); }
-        .setup-card h1 { color:#1b5e20; margin-bottom:8px; font-size:1.6rem; }
+        .setup-card h1 { color:#8f3b17; margin-bottom:8px; font-size:1.6rem; }
         .setup-card p  { color:#4d5b4d; margin-bottom:20px; line-height:1.5; }
-        .step { background:#f4f9f4; border-left:4px solid #52a65a; border-radius:8px; padding:14px 16px; margin-bottom:14px; font-size:.93rem; color:#2d4a33; }
+        .step { background:#fff8ef; border-left:4px solid #e08a3c; border-radius:8px; padding:14px 16px; margin-bottom:14px; font-size:.93rem; color:#5a4030; }
         .step strong { display:block; margin-bottom:4px; font-size:1rem; }
         .step code { background:#e0f0e0; padding:2px 6px; border-radius:4px; font-family:monospace; }
-        .btn-setup { display:block; width:100%; background:#2e7d32; color:#fff; border:none; border-radius:8px; padding:13px; font-size:1rem; font-weight:700; cursor:pointer; margin-top:8px; text-align:center; text-decoration:none; }
-        .btn-setup:hover { background:#1b5e20; }
+        .btn-setup { display:block; width:100%; background:#c65a1e; color:#fff; border:none; border-radius:8px; padding:13px; font-size:1rem; font-weight:700; cursor:pointer; margin-top:8px; text-align:center; text-decoration:none; }
+        .btn-setup:hover { background:#8f3b17; }
         .btn-setup:disabled { background:#aaa; cursor:not-allowed; }
         #result { display:none; margin-top:16px; padding:14px; border-radius:8px; font-size:.88rem; white-space:pre-wrap; font-family:monospace; line-height:1.6; }
         .ok  { background:#ebf8ef; color:#1d5b30; border:1px solid #a7d9b0; }
         .err { background:#fdecea; color:#b71c1c; border:1px solid #f0a7a1; }
-        .done-box { background:#f4f9f4; border:1px solid #a5d6a7; border-radius:10px; padding:18px 20px; margin-top:18px; display:none; }
-        .done-box h3 { color:#1b5e20; margin-bottom:10px; }
-        .done-box p { margin:0 0 14px; color:#2d4a33; font-size:.93rem; }
+        .done-box { background:#fff8ef; border:1px solid #a5d6a7; border-radius:10px; padding:18px 20px; margin-top:18px; display:none; }
+        .done-box h3 { color:#8f3b17; margin-bottom:10px; }
+        .done-box p { margin:0 0 14px; color:#5a4030; font-size:.93rem; }
         .warn { background:#fff8e1; border:1px solid #f9d04a; border-radius:8px; padding:12px 14px; margin-top:12px; font-size:.88rem; color:#5a4000; }
     </style>
 </head>

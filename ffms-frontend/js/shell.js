@@ -1,6 +1,7 @@
 /**
  * TNC Agri shell — the behaviour of the app frame that every signed-in page shares:
- *   collapsible navigation groups, sidebar tooltips, Ctrl-K jump-to search, mobile tab bar,
+ *   the bottom dock (group buttons that open a list of their pages) and the account menu,
+ *   Ctrl-K jump-to search, theme and full screen,
  *   page-title actions, and compact row menus for table rows with many buttons.
  * Loaded after page-common.js (which handles auth, permissions and the farm switcher).
  */
@@ -28,10 +29,8 @@
             var label = dark ? "Switch to light theme" : "Switch to dark theme";
             each(btns, function (btn) {
                 btn.setAttribute("aria-label", label); btn.setAttribute("title", label);
-                var svg = btn.querySelector("svg");
-                if (svg) svg.innerHTML = dark
-                    ? "<circle cx='12' cy='12' r='4'/><path d='M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4'/>"
-                    : "<path d='M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'/>";
+                var ic = btn.querySelector("i");
+                if (ic) { ic.classList.toggle("fa-sun", dark); ic.classList.toggle("fa-moon", !dark); }
             });
         }
         each(btns, function (btn) {
@@ -45,77 +44,131 @@
         paint();
     })();
 
-    // ── Navigation groups: only the one you are working in is open ────────────
-    // The titles always stay, so the shape of the system is readable at a glance; opening or closing
-    // a group is remembered, and a group is force-opened when it is the only one a role can use.
+    // ── Dock: each group button opens the list of its pages above the dock ──
+    // On a mouse the list opens on hover and stays while the pointer is over the button or the list; on touch it
+    // opens on tap. Esc, a click elsewhere or choosing a page closes it. The account menu works the same way.
+    var closePanels = function () {};
     (function () {
-        var groups = doc.querySelectorAll("[data-nav-group]:not([data-fixed])");
-        var openable = 0;
-        each(groups, function (g) {
-            if (!g.querySelector(".nav-link.is-allowed")) return;   // hidden for this role anyway
-            openable++;
-            if (g.querySelector(".nav-link.is-active")) g.classList.add("has-active");
-            var saved = store("ffms_nav_" + g.getAttribute("data-group"));
-            if (saved === "open") g.classList.add("is-open");
-            else if (saved === "shut" && !g.classList.contains("has-active")) g.classList.remove("is-open");
-        });
-        // One group only: nothing to choose between, so leave it open.
-        if (openable === 1) each(groups, function (g) { g.classList.add("is-open"); });
-        // Desktop: the navigation is a dock along the bottom and a group opens as a menu above it (one at a time).
-        // Phone: it is a drawer and groups fold open and shut in place, remembered.
-        var dockMq = window.matchMedia ? window.matchMedia("(min-width: 861px)") : { matches: false };
-        function closePopups(except) {
-            each(groups, function (g) {
-                if (g === except) return;
-                g.classList.remove("is-popup");
-                var h = g.querySelector("[data-group-toggle]");
-                if (h) h.setAttribute("aria-expanded", g.classList.contains("is-open") && !dockMq.matches ? "true" : "false");
-            });
+        var userBtn = $("userBtn"), pop = $("userPop");
+        var btns = doc.querySelectorAll(".dock-group-btn");
+        var timer = null;
+        var hoverable = !!(window.matchMedia && window.matchMedia("(hover: hover)").matches);
+
+        function flyOf(btn) { return $(btn.getAttribute("aria-controls")); }
+        function setGroup(btn, open) {
+            var fly = flyOf(btn);
+            if (!fly) return;
+            btn.setAttribute("aria-expanded", open ? "true" : "false");
+            fly.hidden = !open;
+            if (open) {
+                // centre the list over its button, kept inside the window
+                var r = btn.getBoundingClientRect(), w = fly.offsetWidth;
+                fly.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
+            }
         }
-        function keepOnScreen(g) {
-            var menu = g.querySelector(".nav-group-items");
-            menu.style.transform = "";
-            var r = menu.getBoundingClientRect(), shift = 0;
-            if (r.right > window.innerWidth - 8) shift = window.innerWidth - 8 - r.right;
-            if (r.left + shift < 8) shift = 8 - r.left;
-            if (shift) menu.style.transform = "translateX(calc(-50% + " + shift + "px))";
+        function closeGroups() { each(btns, function (b) { setGroup(b, false); }); }
+        function setUser(open) {
+            if (!pop || !userBtn) return;
+            pop.hidden = !open;
+            userBtn.setAttribute("aria-expanded", open ? "true" : "false");
+            userBtn.classList.toggle("is-open", open);
         }
-        each(groups, function (g) {
-            var head = g.querySelector("[data-group-toggle]");
-            if (!head) return;
-            head.setAttribute("aria-expanded", dockMq.matches ? "false" : (g.classList.contains("is-open") ? "true" : "false"));
-            head.addEventListener("click", function (e) {
-                if (dockMq.matches) {
-                    e.stopPropagation();
-                    var show = !g.classList.contains("is-popup");
-                    closePopups(g);
-                    g.classList.toggle("is-popup", show);
-                    head.setAttribute("aria-expanded", show ? "true" : "false");
-                    if (show) keepOnScreen(g);
-                    return;
-                }
-                var open = !g.classList.contains("is-open");
-                g.classList.toggle("is-open", open);
-                head.setAttribute("aria-expanded", open ? "true" : "false");
-                store("ffms_nav_" + g.getAttribute("data-group"), open ? "open" : "shut");
+        closePanels = function () { clearTimeout(timer); closeGroups(); setUser(false); };
+        window.FFMS_closePanels = closePanels;
+        function leave() { clearTimeout(timer); timer = setTimeout(closeGroups, 280); }
+
+        each(btns, function (btn) {
+            var fly = flyOf(btn);
+            if (!fly) return;
+            btn.addEventListener("click", function (e) {
+                e.stopPropagation();
+                var open = fly.hidden;
+                if (open || !hoverable) closePanels();      // a mouse click on an open list leaves it open
+                if (open) setGroup(btn, true);
             });
+            if (hoverable) {
+                btn.addEventListener("mouseenter", function () {
+                    clearTimeout(timer);
+                    timer = setTimeout(function () { setUser(false); closeGroups(); setGroup(btn, true); }, 60);
+                });
+                btn.addEventListener("mouseleave", leave);
+                fly.addEventListener("mouseenter", function () { clearTimeout(timer); });
+                fly.addEventListener("mouseleave", leave);
+            }
+            fly.addEventListener("click", function (e) { if (e.target.closest && e.target.closest("a")) setTimeout(closePanels, 0); });
         });
-        doc.addEventListener("click", function (e) { if (!e.target.closest || !e.target.closest(".nav-group-items")) closePopups(null); });
-        doc.addEventListener("keydown", function (e) { if (e.key === "Escape") closePopups(null); });
-        window.addEventListener("resize", function () { closePopups(null); });
+        if (userBtn) userBtn.addEventListener("click", function (e) { e.stopPropagation(); var open = pop.hidden; closePanels(); setUser(open); });
+        if (pop) pop.addEventListener("click", function (e) { if (e.target.closest && e.target.closest("a, button")) setTimeout(closePanels, 0); });
+        doc.addEventListener("click", function (e) { if (!e.target.closest(".fly, .dock-group-btn, .user-pop, .dock-user, .farm-btn")) closePanels(); });
+        doc.addEventListener("keydown", function (e) { if (e.key === "Escape") closePanels(); });
+        window.addEventListener("resize", closePanels);
     })();
 
-    // ── Sidebar: every link gets a tooltip (the narrow icon rail hides the labels) ──
-    each(doc.querySelectorAll(".sidebar-nav .nav-link"), function (a) {
-        var lab = a.querySelector(".nav-label");
-        if (lab && !a.getAttribute("title")) a.setAttribute("title", lab.firstChild && lab.firstChild.nodeType === 3 ? lab.firstChild.textContent.trim() : lab.textContent.trim());
-    });
-    // Close the mobile drawer after choosing a page
-    each(doc.querySelectorAll(".sidebar-nav .nav-link"), function (a) {
-        a.addEventListener("click", function () { $("sidebar") && $("sidebar").classList.remove("is-open"); });
-    });
+    // ── Farm switcher: a styled button and list instead of the browser's own dropdown ──
+    // The <select> (filled and acted on by page-common.js) stays underneath; choosing a farm here sets it and fires
+    // its change event, so the same code saves the choice and reloads the page.
+    (function () {
+        var box = $("farmSwitch"), sel = $("farmSelect");
+        if (!box || !sel) return;
+        var btn = doc.createElement("button");
+        btn.type = "button"; btn.className = "farm-btn"; btn.setAttribute("aria-haspopup", "listbox"); btn.setAttribute("aria-expanded", "false");
+        btn.title = "Switch farm";
+        var list = doc.createElement("div");
+        list.className = "fly farm-list"; list.setAttribute("role", "listbox"); list.setAttribute("aria-label", "Farm"); list.hidden = true;
+        box.appendChild(btn);
+        doc.body.appendChild(list);
 
-    // The signed-in user is shown in the sidebar footer (name and role are filled by page-common.js)
+        function current() { var o = sel.options[sel.selectedIndex]; return o ? o.text : "Farm"; }
+        function paint() {
+            btn.disabled = sel.disabled || sel.options.length < 2;
+            btn.innerHTML = "<span class='fb-label'>" + esc(current()) + "</span><i class='fa-solid fa-chevron-up dg-chev' aria-hidden='true'></i>";
+            list.innerHTML = "<div class='fly-title'>Switch farm</div>" + Array.prototype.map.call(sel.options, function (o, i) {
+                return "<button type='button' role='option' class='fly-item" + (i === sel.selectedIndex ? " is-active" : "") + "' data-i='" + i + "'>" +
+                    "<i class='fa-solid fa-check nav-icon' aria-hidden='true'></i><span class='nav-label'>" + esc(o.text) + "</span></button>";
+            }).join("");
+        }
+        function setOpen(open) {
+            if (open && btn.disabled) return;
+            list.hidden = !open;
+            btn.setAttribute("aria-expanded", open ? "true" : "false");
+            if (open) {
+                var r = btn.getBoundingClientRect(), w = list.offsetWidth;
+                list.style.left = Math.max(4, Math.min(window.innerWidth - w - 4, r.left)) + "px";
+            }
+        }
+        var before = closePanels;
+        closePanels = function () { before(); setOpen(false); };
+        window.FFMS_closePanels = closePanels;
+
+        btn.addEventListener("click", function (e) { e.stopPropagation(); var open = list.hidden; closePanels(); if (open) setOpen(true); });
+        list.addEventListener("click", function (e) {
+            var item = e.target.closest ? e.target.closest("[data-i]") : null;
+            if (!item) return;
+            var i = +item.getAttribute("data-i");
+            closePanels();
+            if (i !== sel.selectedIndex) { sel.selectedIndex = i; sel.dispatchEvent(new Event("change", { bubbles: true })); }
+        });
+        paint();
+        // the selector is filled in by page-common.js; repaint if that happens after this script runs
+        setTimeout(paint, 300);
+    })();
+
+    // ── Full screen (in the account menu) ──
+    (function () {
+        var fs = $("fullscreenBtn");
+        if (!fs) return;
+        var icon = fs.querySelector("i");
+        if (!root.requestFullscreen) { fs.style.display = "none"; return; }
+        fs.addEventListener("click", function () {
+            if (doc.fullscreenElement) { doc.exitFullscreen(); } else { root.requestFullscreen().catch(function () {}); }
+        });
+        doc.addEventListener("fullscreenchange", function () {
+            var on = !!doc.fullscreenElement;
+            fs.setAttribute("aria-pressed", on ? "true" : "false");
+            if (icon) { icon.classList.toggle("fa-compress", on); icon.classList.toggle("fa-expand", !on); }
+        });
+    })();
+
     function setUserMenu() {}
 
     // ── Page title actions: a page's own lead header hands its buttons to the title row ──
@@ -140,12 +193,12 @@
 
     function collectItems() {
         items = [];
-        each(doc.querySelectorAll(".sidebar-nav .nav-link.is-allowed"), function (a) {
+        each(Array.prototype.slice.call(doc.querySelectorAll(".dock-item.is-allowed")).concat(Array.prototype.slice.call(doc.querySelectorAll(".fly-item.is-allowed"))), function (a) {
             var lab = a.querySelector(".nav-label"), text = lab ? (lab.firstChild && lab.firstChild.nodeType === 3 ? lab.firstChild.textContent : lab.textContent) : a.textContent;
             var href = a.getAttribute("href");
             items.push({
                 label: text.replace(/\s+/g, " ").trim(), href: href, icon: (a.querySelector(".nav-icon") || {}).outerHTML || "",
-                group: (a.closest("[data-nav-group]") || { getAttribute: function () { return ""; } }).getAttribute("data-group"),
+                group: a.getAttribute("data-group") || "",
                 hay: (text + " " + (SYN[href] || "")).toLowerCase()
             });
         });
@@ -207,35 +260,13 @@
         setTimeout(function () { input.focus(); }, 10);
     }
     function close() { if (box) { box.classList.remove("is-open"); doc.body.classList.remove("modal-open-lock"); } }
-    each(doc.querySelectorAll("[data-cmdk-open]"), function (b) { b.addEventListener("click", function () { $("sidebar") && $("sidebar").classList.remove("is-open"); open(); }); });
+    each(doc.querySelectorAll("[data-cmdk-open]"), function (b) { b.addEventListener("click", function () { closePanels(); open(); }); });
     doc.addEventListener("keydown", function (e) {
         var typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName || "") || (e.target && e.target.isContentEditable);
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); if (box && box.classList.contains("is-open")) close(); else open(); }
         else if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey) { e.preventDefault(); open(); }
         else if (e.key === "Escape") { setUserMenu(false); closeRowMenus(); }
     });
-
-    // ── Mobile tab bar: the four most useful pages this role can open, plus "More" ──
-    (function () {
-        var want = ["dashboard.php", "crops.php", "notifications.php", "farms.php", "labour.php", "weather.php"];
-        var links = {};
-        each(doc.querySelectorAll(".sidebar-nav .nav-link.is-allowed"), function (a) { links[a.getAttribute("href")] = a; });
-        var picks = want.filter(function (h) { return links[h]; }).slice(0, 4);
-        if (!picks.length) return;
-        var here = window.location.pathname.split("/").pop();
-        var bar = doc.createElement("nav");
-        bar.className = "tabbar"; bar.setAttribute("aria-label", "Quick navigation");
-        bar.innerHTML = picks.map(function (h) {
-            var a = links[h], lab = a.querySelector(".nav-label");
-            var short = { "Farms & Fields": "Farms", "Pests & Disease": "Pests", "User Management": "Users" }[lab.textContent.trim()] || lab.textContent.trim().replace(/\d+$/, "").trim();
-            return "<a href='" + h + "'" + (h === here ? " class='is-active' aria-current='page'" : "") + ">" + ((a.querySelector(".nav-icon") || {}).outerHTML || "").replace(/width="18" height="18"/, "width=\"24\" height=\"24\"") + "<span>" + esc(short) + "</span></a>";
-        }).join("") +
-            "<button type='button' id='tabMore' aria-label='All pages'><svg viewBox='0 0 24 24' width='24' height='24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round'><path d='M4 6h16M4 12h16M4 18h16'/></svg><span>More</span></button>";
-        doc.body.appendChild(bar);
-        $("tabMore").addEventListener("click", function () {
-            $("sidebar").classList.add("is-open"); $("sidebarBackdrop").classList.add("is-open"); doc.body.classList.add("sidebar-open");
-        });
-    })();
 
     // ── Compact row actions: 3+ buttons collapse into the first one and a "⋯" menu ──
     function closeRowMenus() { each(doc.querySelectorAll(".rm-wrap.is-open"), function (w) { w.classList.remove("is-open"); }); }

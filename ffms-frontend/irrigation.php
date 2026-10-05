@@ -1,6 +1,7 @@
 <?php include 'includes/layout.php'; layoutHead('Irrigation'); layoutSidebar('irrigation.php'); layoutTopbar('Irrigation & Water Management'); ?>
 <div id="pageAlert" class="page-alert" style="display:none;"></div>
 
+
 <div class="tabs">
     <button class="tab-btn is-active" data-tab="systems">Irrigation Systems</button>
     <button class="tab-btn" data-tab="schedules">Schedules</button>

@@ -25,6 +25,10 @@
             orderStore = {};
             (orders||[]).forEach(function (o) { orderStore[o.id] = o; });
             renderOrders(orders||[]);
+            if (FFMS.charts) {
+                var withTotal = (orders || []).map(function (o) { return { status: o.status, crop_name: o.crop_name || "Unlinked", total: (parseFloat(o.quantity_kg) || 0) * (parseFloat(o.unit_price) || 0) }; });
+                FFMS.charts.barFromSums("salesCropChart", withTotal, "crop_name", "total", "Revenue (ZMW)", { plugins: { legend: { display: false } } });
+            }
         }).catch(function (err) {
             p.showAlert("pageAlert", err.message, "error");
             document.getElementById("ordersBody").innerHTML = "<tr><td colspan='8' class='state-empty'>Failed to load orders.</td></tr>";

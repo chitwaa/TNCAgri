@@ -35,6 +35,9 @@
             document.getElementById("sumYield").textContent   = totalYield.toLocaleString() + " kg";
             document.getElementById("sumLoss").textContent    = totalLoss.toLocaleString() + " kg";
             renderHarvests(harvests || []);
+            if (FFMS.charts) {
+                FFMS.charts.barFromSums("harvestCropChart", harvests || [], "crop_name", "quantity_kg", "Yield (kg)", { plugins: { legend: { display: false } } });
+            }
         }).catch(function (err) {
             p.showAlert("pageAlert", err.message, "error");
             document.getElementById("harvestBody").innerHTML = "<tr><td colspan='8' class='state-empty'>Failed to load.</td></tr>";

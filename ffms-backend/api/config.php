@@ -5,13 +5,6 @@
  * NEVER commit real credentials to source control.
  */
 
-// Hosts that don't let you set real environment variables (e.g. free shared hosting, no
-// Apache SetEnv/mod_env) can drop a plain PHP file at api/.env.local.php that calls putenv()
-// for each secret (DB_HOST, DB_USER, DB_PASS, JWT_SECRET, GEMINI_API_KEY, FORCE_HTTPS, ...).
-// The filename starts with a dot so api/.htaccess already blocks it from being served.
-$envLocal = __DIR__ . '/.env.local.php';
-if (is_file($envLocal)) require $envLocal;
-
 // Error reporting
 error_reporting(E_ALL);
 ini_set('display_errors', '0');

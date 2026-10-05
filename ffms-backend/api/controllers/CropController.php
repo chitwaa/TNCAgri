@@ -47,7 +47,11 @@ class CropController extends BaseController {
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute($params);
-        $this->sendSuccess($stmt->fetchAll());
+        $crops = $stmt->fetchAll();
+        // The predicted harvest of each crop (same method as GET /crops/{id}/prediction)
+        foreach ($crops as &$c) $c['expected_yield_kg'] = $this->expectedYieldKg($user, $c);
+        unset($c);
+        $this->sendSuccess($crops);
     }
 
     public function getCrop(int $id): void {
@@ -65,6 +69,7 @@ class CropController extends BaseController {
         if (!$crop) {
             $this->sendError('NOT_FOUND', 'Crop record not found in database.', 404);
         }
+        $crop['expected_yield_kg'] = $this->expectedYieldKg($user, $crop);
 
         // Get activities from database
         $actStmt = $this->db->prepare("SELECT * FROM crop_activities WHERE crop_id = ? ORDER BY date DESC");
@@ -220,36 +225,11 @@ class CropController extends BaseController {
         $cropName = $crop['crop_name'];
         $fieldSize = (float)$crop['size_hectares'];
 
-        // Compute actual historical average yield from completed harvests in database
-        $histStmt = $this->db->prepare("
-            SELECT 
-                AVG(c2.yield_kg / CASE WHEN f2.size_hectares > 0 THEN f2.size_hectares ELSE 1 END) as avg_yield_per_ha, 
-                COUNT(*) as sample_count
-            FROM crops c2
-            JOIN fields f2 ON c2.field_id = f2.id
-            WHERE (c2.crop_name LIKE ? OR c2.crop_name = ?) 
-              AND c2.yield_kg > 0 
-              AND c2.status = 'harvested'
-              AND " . $this->scopeWhere($user, 'f2.farm_id') . "
-        ");
-        $firstWord = explode(' ', trim($cropName))[0];
-        $histStmt->execute(['%' . $firstWord . '%', $cropName]);
-        $hist = $histStmt->fetch();
-
-        $avgYieldPerHa = !empty($hist['avg_yield_per_ha']) ? (float)$hist['avg_yield_per_ha'] : 0.0;
-        $sampleCount = (int)($hist['sample_count'] ?? 0);
-
-        // Fallback default agronomic benchmark only if 0 historical records in DB
-        if ($avgYieldPerHa <= 0) {
-            $benchmarks = [
-                'maize' => 3800, 'corn' => 3800, 'tomato' => 18000, 'tomatoes' => 18000,
-                'wheat' => 3200, 'soybean' => 2400, 'soybeans' => 2400, 'potato' => 16000
-            ];
-            $key = strtolower($firstWord);
-            $avgYieldPerHa = $benchmarks[$key] ?? 3000.0;
-        }
-
-        $expectedYieldKg = round($avgYieldPerHa * $fieldSize, 2);
+        // Yield per hectare from this farm's own past seasons of the crop (benchmark when there are none),
+        // times the area planted (the whole field when the area was not recorded)
+        [$avgYieldPerHa, $sampleCount] = $this->yieldPerHa($user, $cropName);
+        if ((float)($crop['area_ha'] ?? 0) > 0) $fieldSize = (float)$crop['area_ha'];
+        $expectedYieldKg = $this->expectedYieldKg($user, $crop);
 
         // Average unit price from real sales orders in DB
         $priceStmt = $this->db->query("SELECT AVG(unit_price) as avg_price FROM sales_orders WHERE unit_price > 0 AND " . $this->scopeWhere($user, 'farm_id'));

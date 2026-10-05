@@ -157,8 +157,48 @@ class DashboardController extends BaseController {
             WHERE c.status = 'growing' AND c.expected_harvest_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 30 DAY) AND " . $F('f.farm_id') . "
             ORDER BY c.expected_harvest_date ASC LIMIT 5")->fetchAll();
 
+        // ── Figures and monthly series for the dashboard cards and charts (calendar year) ──
+        $out['actual_production_kg'] = $out['production']['harvested_kg_year'];
+        $out['harvest_losses_kg'] = $out['production']['losses_kg_year'];
+        $out['harvest_batches'] = (int)$this->db->query("
+            SELECT COUNT(*) FROM harvests h JOIN crops c ON h.crop_id = c.id JOIN fields f ON c.field_id = f.id
+            WHERE YEAR(h.harvest_date) = YEAR(CURDATE()) AND " . $F('f.farm_id'))->fetchColumn();
+        $out['expected_harvest_kg'] = $this->expectedHarvestKg($user, $F('f.farm_id'));
+        $out['inventory_count'] = (int)$this->db->query("SELECT COUNT(*) FROM inventory_items i WHERE " . $F('i.farm_id'))->fetchColumn();
+        $out['irrigation_active'] = $out['irrigation']['active'];
+        $out['latest_weather'] = $out['weather'];
+
+        $months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        $series = function (string $sql): array {
+            $vals = array_fill(0, 12, 0.0);
+            foreach ($this->db->query($sql)->fetchAll() as $r) $vals[(int)$r['m'] - 1] = round((float)$r['v'], 2);
+            return $vals;
+        };
+        $charts = ['month_labels' => $months];
+        $charts['monthly_yield'] = $series("
+            SELECT MONTH(h.harvest_date) AS m, SUM(h.quantity_kg) AS v
+            FROM harvests h JOIN crops c ON h.crop_id = c.id JOIN fields f ON c.field_id = f.id
+            WHERE YEAR(h.harvest_date) = YEAR(CURDATE()) AND " . $F('f.farm_id') . " GROUP BY MONTH(h.harvest_date)");
+        $charts['monthly_losses'] = $series("
+            SELECT MONTH(h.harvest_date) AS m, SUM(COALESCE(h.losses_kg,0)) AS v
+            FROM harvests h JOIN crops c ON h.crop_id = c.id JOIN fields f ON c.field_id = f.id
+            WHERE YEAR(h.harvest_date) = YEAR(CURDATE()) AND " . $F('f.farm_id') . " GROUP BY MONTH(h.harvest_date)");
+        $mix = $this->db->query("
+            SELECT c.crop_name AS label, COUNT(*) AS n FROM crops c JOIN fields f ON c.field_id = f.id
+            WHERE c.status IN ('growing','planned') AND " . $F('f.farm_id') . "
+            GROUP BY c.crop_name ORDER BY n DESC, c.crop_name LIMIT 8")->fetchAll();
+        $charts['crop_distribution'] = ['labels' => array_column($mix, 'label'), 'values' => array_map('intval', array_column($mix, 'n'))];
+        $charts['livestock'] = ['labels' => array_column($l, 'species'), 'values' => array_map('intval', array_column($l, 'n'))];
+        $out['charts'] = $charts;
+
         // ── Role-gated sections ──────────────────────────────────────────
         if ($can('finance_transactions', 'summary')) {
+            $out['charts']['monthly_revenue'] = $series("
+                SELECT MONTH(t.date) AS m, SUM(t.amount) AS v FROM finance_transactions t
+                WHERE t.type = 'income' AND YEAR(t.date) = YEAR(CURDATE()) AND " . $F('t.farm_id') . " GROUP BY MONTH(t.date)");
+            $out['charts']['monthly_expenses'] = $series("
+                SELECT MONTH(t.date) AS m, SUM(t.amount) AS v FROM finance_transactions t
+                WHERE t.type = 'expense' AND YEAR(t.date) = YEAR(CURDATE()) AND " . $F('t.farm_id') . " GROUP BY MONTH(t.date)");
             $fin = $this->db->query("
                 SELECT COALESCE(SUM(CASE WHEN type='income' THEN amount ELSE 0 END),0) AS income,
                        COALESCE(SUM(CASE WHEN type='expense' THEN amount ELSE 0 END),0) AS expense
@@ -186,6 +226,7 @@ class DashboardController extends BaseController {
                 WHERE " . $F('so.farm_id') . "
                 GROUP BY c.crop_name ORDER BY last_sale DESC LIMIT 5")->fetchAll();
             $out['pending_orders'] = (int)$this->db->query("SELECT COUNT(*) FROM sales_orders so WHERE so.status = 'pending' AND " . $F('so.farm_id'))->fetchColumn();
+            $out['avg_market_price'] = round((float)$this->db->query("SELECT COALESCE(AVG(so.unit_price),0) FROM sales_orders so WHERE so.unit_price > 0 AND " . $F('so.farm_id'))->fetchColumn(), 2);
             $out['sections'][] = 'sales';
         }
 
@@ -210,6 +251,16 @@ class DashboardController extends BaseController {
         }
 
         $this->sendSuccess($out);
+    }
+
+    /** Expected harvest of the crops in the ground: the sum of each crop's prediction (BaseController::expectedYieldKg). */
+    private function expectedHarvestKg(array $user, string $farmFilter): float {
+        $crops = $this->db->query("
+            SELECT c.crop_name, c.area_ha, f.size_hectares FROM crops c JOIN fields f ON c.field_id = f.id
+            WHERE c.status IN ('growing','planned') AND {$farmFilter}")->fetchAll();
+        $total = 0.0;
+        foreach ($crops as $c) $total += $this->expectedYieldKg($user, $c);
+        return round($total, 1);
     }
 
     private function myTasks(array $user): array {

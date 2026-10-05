@@ -102,8 +102,8 @@
             } else { read.textContent = "Nothing placed yet."; apply.disabled = true; }
             return;
         }
-        if (points.length >= 3) L.polygon(points, { color: "#2e7d32", weight: 3, fillOpacity: 0.2 }).addTo(polyLayer);
-        else if (points.length === 2) L.polyline(points, { color: "#2e7d32", weight: 3 }).addTo(polyLayer);
+        if (points.length >= 3) L.polygon(points, { color: "#c65a1e", weight: 3, fillOpacity: 0.2 }).addTo(polyLayer);
+        else if (points.length === 2) L.polyline(points, { color: "#c65a1e", weight: 3 }).addTo(polyLayer);
         points.forEach(function (pt, i) {
             var v = L.marker(pt, { icon: vertexIcon(), draggable: true }).addTo(vertexLayer);
             v.on("drag", function () { var ll = v.getLatLng(); points[i] = [ll.lat, ll.lng]; });
@@ -218,7 +218,7 @@
             viewLayer = L.layerGroup().addTo(viewMap);
             var pts = farm.boundary && farm.boundary.length >= 3 ? farm.boundary : null;
             if (pts) {
-                var poly = L.polygon(pts, { color: "#2e7d32", weight: 3, fillOpacity: 0.2 }).addTo(viewLayer);
+                var poly = L.polygon(pts, { color: "#c65a1e", weight: 3, fillOpacity: 0.2 }).addTo(viewLayer);
                 setTimeout(function () { viewMap.invalidateSize(); viewMap.fitBounds(poly.getBounds(), { padding: [30, 30] }); }, 150);
             } else {
                 L.marker([+farm.lat, +farm.lng], { icon: pinIcon() }).addTo(viewLayer);

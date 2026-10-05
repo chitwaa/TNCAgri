@@ -3,7 +3,7 @@
 <div id="pageAlert" class="page-alert" style="display:none;"></div>
 
 <div class="summary-row">
-    <div class="summary-card" style="border-left-color:#2e7d32;"><div class="s-label">Total Income</div><div class="s-value" id="sumIncome">—</div></div>
+    <div class="summary-card" style="border-left-color:#71833b;"><div class="s-label">Total Income</div><div class="s-value" id="sumIncome">—</div></div>
     <div class="summary-card" style="border-left-color:#e57373;"><div class="s-label">Total Expenses</div><div class="s-value" id="sumExpense">—</div></div>
     <div class="summary-card"><div class="s-label">Net Profit</div><div class="s-value" id="sumProfit">—</div></div>
     <div class="summary-card"><div class="s-label">Profit Margin</div><div class="s-value" id="sumMargin">—</div></div>
@@ -13,6 +13,8 @@
     <div class="summary-card"><div class="s-label">Cost per kg harvested</div><div class="s-value" id="sumCostKg">—</div></div>
     <div class="summary-card"><div class="s-label">Return on investment</div><div class="s-value" id="sumRoi">—</div></div>
 </div>
+
+<section class="panel-card chart-panel"><div class="card-head"><h3>Income and expenses by month</h3><div class="legend"><span class="legend-item revenue"><i></i> Income</span><span class="legend-item expenses"><i></i> Expenses</span></div></div><div class="chart-wrap"><canvas id="financeMonthChart"></canvas></div></section>
 
 <div class="page-header" data-lead>
     <h2>Transactions</h2>

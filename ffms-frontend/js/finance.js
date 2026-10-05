@@ -55,6 +55,21 @@
             txStore = {};
             (txs || []).forEach(function (t) { txStore[t.id] = t; });
             renderTransactions(txs || []);
+            if (FFMS.charts) {
+                var byMonth = {};
+                (txs || []).forEach(function (t) {
+                    var m = String(t.date || "").slice(0, 7);
+                    if (!m) return;
+                    byMonth[m] = byMonth[m] || { income: 0, expense: 0 };
+                    byMonth[m][t.type === "income" ? "income" : "expense"] += parseFloat(t.amount) || 0;
+                });
+                var months = Object.keys(byMonth).sort().slice(-12);
+                var names = months.map(function (m) { return new Date(m + "-01T00:00:00").toLocaleDateString("en-GB", { month: "short", year: "2-digit" }); });
+                FFMS.charts.bar("financeMonthChart", names, [
+                    FFMS.charts.dataset("Income", months.map(function (m) { return byMonth[m].income; }), "#71833b"),
+                    FFMS.charts.dataset("Expenses", months.map(function (m) { return byMonth[m].expense; }), "#c65a1e")
+                ], { plugins: { legend: { display: false } } });
+            }
         }).catch(function (err) {
             p.showAlert("pageAlert", err.message, "error");
             document.getElementById("txBody").innerHTML =

@@ -94,6 +94,51 @@
                 document.getElementById("reportBody").innerHTML =
                     "<tr><td class='state-empty'>Unknown report type.</td></tr>";
         }
+        drawReportCharts(type, data);
+    }
+
+    // One chart under the figures, only for the reports where a picture beats the table: money by category,
+    // and per-crop comparisons. The other reports are tables of names and counts, so they get no chart.
+    function drawReportCharts(type, data) {
+        var wrap = document.getElementById("reportCharts"), ch = FFMS.charts;
+        if (!wrap || !ch) return;
+        var OLIVE = "#71833b", ORANGE = "#c65a1e";
+        function legend(items) {
+            document.getElementById("reportChartLegend").innerHTML = items.map(function (i) {
+                return "<span class='legend-item'><i style='background:" + i[1] + "'></i> " + i[0] + "</span>";
+            }).join("");
+        }
+        function grouped(title, rows, labelKey, a, b) {
+            document.getElementById("reportChartTitle").textContent = title;
+            legend([[a[0], a[2]], [b[0], b[2]]]);
+            return function () {
+                ch.bar("reportChartA", rows.map(function (r) { return r[labelKey]; }), [
+                    ch.dataset(a[0], rows.map(function (r) { return Number(r[a[1]]) || 0; }), a[2]),
+                    ch.dataset(b[0], rows.map(function (r) { return Number(r[b[1]]) || 0; }), b[2])
+                ]);
+            };
+        }
+        var draw = null;
+        if (type === "financial") {
+            var cats = {};
+            (data.breakdown || []).forEach(function (r) {
+                var c = cats[r.category] = cats[r.category] || { category: r.category, income: 0, expense: 0 };
+                c[r.type === "income" ? "income" : "expense"] += Number(r.total_amount) || 0;
+            });
+            draw = grouped("Income and expenses by category", Object.keys(cats).map(function (k) { return cats[k]; }), "category",
+                ["Income", "income", OLIVE], ["Expenses", "expense", ORANGE]);
+        } else if (type === "crop-production") {
+            draw = grouped("Yield and losses by crop (kg)", data.records || [], "crop_name",
+                ["Yield", "total_yield_kg", OLIVE], ["Losses", "total_losses_kg", ORANGE]);
+        } else if (type === "sales") {
+            draw = grouped("Revenue and amount collected by crop", data.by_crop || [], "crop_name",
+                ["Revenue", "revenue", ORANGE], ["Collected", "collected", OLIVE]);
+        } else if (type === "profitability") {
+            draw = grouped("Revenue and cost by crop", data.crops || [], "crop_name",
+                ["Revenue", "revenue", OLIVE], ["Cost", "cost", ORANGE]);
+        }
+        wrap.style.display = draw ? "block" : "none";
+        if (draw) draw(); else ch.destroy("reportChartA");
     }
 
     // Financial

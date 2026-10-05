@@ -1,6 +1,7 @@
 <?php include 'includes/layout.php'; layoutHead('Suppliers'); layoutSidebar('suppliers.php'); layoutTopbar('Suppliers & Procurement'); ?>
 <div id="pageAlert" class="page-alert" style="display:none;"></div>
 
+
 <div class="tabs">
     <button class="tab-btn is-active" data-tab="suppliers">Suppliers</button>
     <button class="tab-btn" data-tab="orders">Purchase Orders</button>

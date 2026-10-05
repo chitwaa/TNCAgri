@@ -3,6 +3,7 @@
 
 <div class="page-header" data-lead><h2>Warehouses</h2><button class="btn-primary" id="btnAddWh" data-can="warehouses:create">+ Add Warehouse</button></div>
 
+
 <div class="table-wrap">
     <table class="data-table">
         <thead><tr><th>Name</th><th>Farm</th><th>Capacity (kg)</th><th>Type</th><th>Actions</th></tr></thead>

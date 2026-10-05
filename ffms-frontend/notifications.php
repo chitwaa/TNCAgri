@@ -13,6 +13,7 @@
     <div><button type="button" class="btn-secondary" id="btnSavePrefs">Save</button></div>
 </div>
 
+
 <div class="search-bar">
     <label style="display:flex;align-items:center;gap:6px;font-size:0.9rem;cursor:pointer;">
         <input type="checkbox" id="unreadOnly" checked> Unread only

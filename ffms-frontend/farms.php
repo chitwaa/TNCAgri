@@ -9,6 +9,7 @@
     <div class="summary-card"><div class="s-label">Total Hectares</div><div class="s-value" id="totalHa">—</div></div>
 </div>
 
+
 <!-- Farms table -->
 <div class="page-header" data-lead>
     <h2>Farms</h2>

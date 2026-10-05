@@ -5,7 +5,7 @@
 <div class="summary-row">
     <div class="summary-card" style="border-left-color:#d9534f;"><div class="s-label">Urgent</div><div class="s-value" id="cntUrgent">—</div></div>
     <div class="summary-card" style="border-left-color:#f2b84b;"><div class="s-label">Act soon</div><div class="s-value" id="cntHigh">—</div></div>
-    <div class="summary-card" style="border-left-color:#52a65a;"><div class="s-label">Plan ahead</div><div class="s-value" id="cntNormal">—</div></div>
+    <div class="summary-card" style="border-left-color:#e08a3c;"><div class="s-label">Plan ahead</div><div class="s-value" id="cntNormal">—</div></div>
 </div>
 
 <div class="page-header" data-lead>

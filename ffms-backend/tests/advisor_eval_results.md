@@ -1,6 +1,6 @@
 # Advisor evaluation results
 
-Generated 2026-09-26 12:43 by `tests/advisor_eval.php`. 46 of 46 scenarios passed.
+Generated 2026-09-20 17:03 by `tests/advisor_eval.php`. 46 of 46 scenarios passed.
 
 | Group | Scenario | Expected | Advisor said | Result |
 |---|---|---|---|---|

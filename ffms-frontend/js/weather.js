@@ -121,6 +121,12 @@
             logStore = {};
             (logs || []).forEach(function (l) { logStore[l.id] = l; });
             renderLogs(logs || []);
+            if (FFMS.charts) {
+                var recent = (logs || []).slice().sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); }).slice(-14);
+                var lbl = recent.map(function (l) { return l.date; });
+                var val = function (k) { return recent.map(function (l) { return l[k] === null || l[k] === "" ? null : Number(l[k]); }); };
+                FFMS.charts.combo("weatherChart", lbl.length ? lbl : ["No logs"], val("rainfall_mm"), val("temp_c"));
+            }
         }).catch(function (err) {
             p.showAlert("pageAlert", err.message, "error");
             document.getElementById("weatherBody").innerHTML =

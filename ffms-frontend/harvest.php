@@ -5,6 +5,8 @@
     <div class="summary-card"><div class="s-label">Total Yield (kg)</div><div class="s-value" id="sumYield">—</div></div>
     <div class="summary-card" style="border-left-color:#e57373;"><div class="s-label">Total Losses (kg)</div><div class="s-value" id="sumLoss">—</div></div>
 </div>
+<section class="panel-card chart-panel"><div class="card-head"><h3>Yield by crop (kg)</h3></div><div class="chart-wrap"><canvas id="harvestCropChart"></canvas></div></section>
+
 <div class="page-header" data-lead>
     <h2>Harvest Records</h2>
     <button class="btn-primary" id="btnAddHarvest" data-can="harvests:create">+ Record Harvest</button>

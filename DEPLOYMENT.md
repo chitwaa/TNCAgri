@@ -21,9 +21,8 @@ Trade-offs to accept:
 - [Dockerfile](Dockerfile) — PHP 8.2 + Apache, `pdo_mysql`, mirrors the local
   `C:\xampp\htdocs\projects\ffms-backend` / `ffms-frontend` layout so the frontend's
   hardcoded API path (`/projects/ffms-backend/api`) needs no code changes.
-- [.dockerignore](.dockerignore) / [.gitignore](.gitignore) — keep secrets and the unused
-  `ffms-backend/node_modules`/`dist`/`src` (a leftover React scaffold, not the real
-  frontend) out of the image and the repo.
+- [.dockerignore](.dockerignore) / [.gitignore](.gitignore) — keep secrets and local dev
+  artefacts out of the image and the repo.
 - [database/deploy_all.sql](ffms-backend/database/deploy_all.sql) — the full schema
   (`schema_mysql_utf8.sql`) plus every migration (`v2` through `v12`) concatenated in
   order, ready to paste into phpMyAdmin's SQL tab in one shot.
@@ -31,6 +30,10 @@ Trade-offs to accept:
   the first admin login (`admin@ffms.local` / a generated one-time password — run this
   *after* `deploy_all.sql`, since the normal setup wizard only allows itself to run from
   localhost).
+> **Note (5 Oct 2026):** the backend was merged onto the `ffms-backend1` logic, which does not ship the two
+> `deploy_*.sql` files above (they belonged to the previous backend; copies are in the redesign backup zip).
+> Before deploying, rebuild the one-shot SQL from `database/schema_mysql_utf8.sql` plus the `database/migrate_v*.sql`
+> files in order, and re-create the admin insert.
 - `api/config.php` now optionally loads `api/.env.local.php` if present (for hosts with no
   real env vars) — not needed on Render, which has real env vars, but harmless.
 

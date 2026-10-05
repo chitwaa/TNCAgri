@@ -9,6 +9,7 @@
     <div class="summary-card"><div class="s-label">Harvested</div><div class="s-value" id="sumHarvested">—</div></div>
 </div>
 
+
 <div class="page-header" data-lead>
     <h2>Crops</h2>
     <?php if (true): ?>

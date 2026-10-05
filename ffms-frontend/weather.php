@@ -25,6 +25,8 @@
 </div>
 
 
+<section class="panel-card chart-panel" id="wxCharts"><div class="card-head"><h3>Rainfall and temperature, last 14 readings</h3><div class="legend"><span class="legend-item rain"><i></i> Rainfall (mm)</span><span class="legend-item expenses"><i></i> Temperature (&deg;C)</span></div></div><div class="chart-wrap"><canvas id="weatherChart"></canvas></div></section>
+
 <div class="table-wrap">
     <table class="data-table">
         <thead><tr><th>Date</th><th>Farm</th><th>Rainfall (mm)</th><th>Temp (°C)</th><th>Humidity (%)</th><th>Source</th><th>Actions</th></tr></thead>

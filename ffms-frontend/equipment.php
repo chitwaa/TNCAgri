@@ -5,6 +5,7 @@
     <div class="summary-card"><div class="s-label">Total Equipment</div><div class="s-value" id="sumEq">—</div></div>
 </div>
 
+
 <div class="page-header" data-lead>
     <h2>Equipment</h2>
     <button class="btn-primary" id="btnAddEq" data-can="equipment:create">+ Add Equipment</button>
@@ -74,7 +75,7 @@
         </div>
         <form id="maintForm">
             <input type="hidden" id="maintEqId">
-            <p id="maintEqName" style="font-weight:600;margin-bottom:14px;color:#2d4a33;"></p>
+            <p id="maintEqName" style="font-weight:600;margin-bottom:14px;color:#5a4030;"></p>
             <div class="form-row-2">
                 <div class="form-group"><label>Date *</label><input type="date" id="maintDate" required></div>
                 <div class="form-group"><label>Cost</label><input type="number" step="0.01" id="maintCost"></div>
@@ -99,7 +100,7 @@
         <div class="modal-header"><h3>Log Usage</h3><button class="modal-close" data-close="usageModal">&times;</button></div>
         <form id="usageForm">
             <input type="hidden" id="usageEqId">
-            <p id="usageEqName" style="font-weight:600;margin-bottom:14px;color:#2d4a33;"></p>
+            <p id="usageEqName" style="font-weight:600;margin-bottom:14px;color:#5a4030;"></p>
             <div class="form-group"><label>Date *</label><input type="date" id="usageDate" required></div>
             <div class="form-row-2">
                 <div class="form-group"><label>Hours operated *</label><input type="number" step="0.1" min="0" id="usageHours" required></div>

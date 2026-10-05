@@ -46,10 +46,13 @@
         if (ok && alt && !api.can("employees")) {
             var lab = a.querySelector(".nav-label");
             if (lab) lab.textContent = alt;
+            if (a.hasAttribute("title")) a.setAttribute("title", alt);
         }
     });
     document.querySelectorAll("[data-nav-group]").forEach(function (g) {
-        g.classList.toggle("is-empty", !g.querySelector(".nav-link.is-allowed"));
+        // a dock group's pages live in its list (data-flyout), outside the button itself
+        var scope = document.getElementById(g.getAttribute("data-flyout") || "") || g;
+        g.classList.toggle("is-empty", !scope.querySelector(".nav-link.is-allowed"));
     });
 
     // ── Page guard: a role that may not view this page never gets its scripts ──
@@ -74,7 +77,7 @@
         if (!api.can(parts[0], parts[1] || "view")) el.classList.add("is-forbidden");
     });
 
-    // ── Topbar: user chip ────────────────────────────────────────────────────
+    // ── Account menu: user name and role ────────────────────────────────────────────────────
     var nameEl = document.getElementById("topbarUserName");
     var roleEl = document.getElementById("topbarUserRole");
     var avEl   = document.getElementById("userAvatar");
@@ -122,8 +125,8 @@
         api.get("/account-requests?status=pending").then(function (requests) {
             var count = Array.isArray(requests) ? requests.length : 0;
             if (count > 0) {
-                var userLink = document.querySelector('a[href="users.php"] .nav-label');
-                if (userLink) userLink.innerHTML = "User Management <span class='notif-badge'>" + count + "</span>";
+                var userLink = document.querySelector('.fly-item[href="users.php"]');
+                if (userLink) userLink.insertAdjacentHTML("beforeend", "<span class='notif-badge dock-dot' title='Pending account requests'>" + count + "</span>");
             }
         }).catch(function () {});
     }
@@ -146,25 +149,9 @@
         });
     }
 
-    // ── Sidebar toggle (mobile): slide-in with a backdrop ─────────────────────
-    var menuBtn  = document.getElementById("menuBtn");
-    var sidebar  = document.getElementById("sidebar");
-    var backdrop = document.getElementById("sidebarBackdrop");
-    function setSidebar(open) {
-        if (!sidebar) return;
-        sidebar.classList.toggle("is-open", open);
-        if (backdrop) backdrop.classList.toggle("is-open", open);
-        document.body.classList.toggle("sidebar-open", open);
-    }
-    if (menuBtn && sidebar) {
-        menuBtn.addEventListener("click", function () { setSidebar(!sidebar.classList.contains("is-open")); });
-    }
-    if (backdrop) backdrop.addEventListener("click", function () { setSidebar(false); });
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape") setSidebar(false); });
-
     // ── Highlight active nav link ─────────────────────────────────────────────
     var currentPage = window.location.pathname.split("/").pop();
-    document.querySelectorAll(".sidebar-nav .nav-link").forEach(function (a) {
+    document.querySelectorAll(".nav-link").forEach(function (a) {
         a.classList.toggle("is-active", a.getAttribute("href") === currentPage);
     });
 
