@@ -12,6 +12,27 @@ SEEDDIR="${FFMS_SEED_DIR:-/opt/ffms}"
 
 rand() { head -c "$1" /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 
+T0="$(date +%s)"
+log() { echo "[ffms +$(( $(date +%s) - T0 ))s] $*"; }
+
+# Load a .sql file and say every 10 s that it is still going (and how many tables exist so far), so a slow disk is
+# visible in the log instead of looking like a hang.
+load_sql() {
+    log "loading $(basename "$1")"
+    mariadb --default-character-set=utf8mb4 ffms < "$1" &
+    loader=$!
+    waited=0
+    while kill -0 "$loader" 2> /dev/null; do
+        sleep 1
+        waited=$((waited + 1))
+        if [ $((waited % 10)) -eq 0 ] && kill -0 "$loader" 2> /dev/null; then
+            log "  ...still loading $(basename "$1"): $(mariadb -N ffms -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'ffms'" 2> /dev/null || echo '?') tables so far"
+        fi
+    done
+    wait "$loader"
+    log "loaded $(basename "$1")"
+}
+
 # What the container looks like, printed when MariaDB will not start so the Render log says why.
 diag() {
     {
@@ -27,13 +48,16 @@ diag() {
 
 # Start mariadbd with the given extra options and wait until it answers. Returns 1 if it dies or never answers.
 # innodb_use_native_aio=0 keeps InnoDB off io_uring/libaio, which sandboxed container runtimes often refuse.
+# The data is rebuilt from the seed on every start, so durability is worthless here: no fsync, no doublewrite, no
+# per-commit log flush. That makes loading the seed fast even on a disk where fsync is very slow.
 start_db() {
     label="$1"; shift
-    echo "[ffms] starting MariaDB ($label)"
+    log "starting MariaDB ($label)"
     mariadbd --user=mysql --datadir="$DATADIR" --bind-address=127.0.0.1 --skip-name-resolve \
         --character-set-server=utf8mb4 --collation-server=utf8mb4_general_ci \
-        --max-connections=40 --performance-schema=OFF --loose-innodb-snapshot-isolation=OFF \
-        --innodb-use-native-aio=0 --innodb-flush-method=fsync "$@" &
+        --max-connections=40 --performance-schema=OFF --loose-innodb-snapshot-isolation=OFF --loose-log-warnings=1 \
+        --innodb-use-native-aio=0 --innodb-flush-method=nosync --innodb-flush-log-at-trx-commit=0 \
+        --innodb-doublewrite=0 "$@" &
     DBPID=$!
     tries=0
     until mariadb-admin ping --silent > /dev/null 2>&1; do
@@ -68,7 +92,8 @@ if [ -z "${DB_HOST:-}" ]; then
         echo "[ffms] retrying from a fresh, minimal data directory"
         rm -rf "${DATADIR:?}"/* "${DATADIR:?}"/.[!.]* 2> /dev/null || true
         mariadb-install-db --user=mysql --datadir="$DATADIR" --skip-test-db --skip-name-resolve \
-            --innodb-use-native-aio=0 --innodb-log-file-size=8M --innodb-buffer-pool-size=16M > /dev/null
+            --innodb-use-native-aio=0 --innodb-flush-method=nosync --innodb-doublewrite=0 \
+            --innodb-log-file-size=8M --innodb-buffer-pool-size=16M > /dev/null
         if ! start_db "attempt 2" --innodb-buffer-pool-size=16M --loose-innodb-buffer-pool-size-max=32M \
                 --innodb-log-file-size=8M --innodb-log-buffer-size=1M --key-buffer-size=2M --aria-pagecache-buffer-size=2M \
                 --skip-innodb-adaptive-hash-index; then
@@ -88,8 +113,8 @@ ALTER USER 'ffms'@'127.0.0.1' IDENTIFIED BY '$DBPASS';
 GRANT ALL PRIVILEGES ON ffms.* TO 'ffms'@'127.0.0.1';
 FLUSH PRIVILEGES;
 SQL
-    mariadb --default-character-set=utf8mb4 ffms < "$SEEDDIR/deploy_all.sql"
-    mariadb --default-character-set=utf8mb4 ffms < "$SEEDDIR/demo_seed.sql"
+    load_sql "$SEEDDIR/deploy_all.sql"
+    load_sql "$SEEDDIR/demo_seed.sql"
 
     # Every demo account signs in with DEMO_PASSWORD (set it in the Render dashboard). The seed holds no real hashes.
     PW="${DEMO_PASSWORD:-}"
@@ -102,7 +127,8 @@ SQL
     mariadb ffms -e "UPDATE users SET password_hash = '$HASH'"
 
     export DB_HOST=127.0.0.1 DB_PORT=3306 DB_NAME=ffms DB_USER=ffms DB_PASS="$DBPASS"
-    echo "[ffms] Demo database ready: $(mariadb -N ffms -e 'SELECT COUNT(*) FROM users') accounts, $(mariadb -N ffms -e 'SELECT COUNT(*) FROM farms') farms"
+    log "Demo database ready: $(mariadb -N ffms -e 'SELECT COUNT(*) FROM users') accounts, $(mariadb -N ffms -e 'SELECT COUNT(*) FROM farms') farms"
 fi
 
+log "starting the web server"
 exec "$@"
