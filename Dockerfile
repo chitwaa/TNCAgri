@@ -24,6 +24,7 @@ RUN mkdir -p /opt/ffms \
           /var/www/html/projects/ffms-backend/database/demo_seed.sql /opt/ffms/ \
     && rm -f /var/www/html/projects/ffms-backend/database/*.sql
 
+COPY docker/bringup.php /opt/ffms/bringup.php
 COPY docker/entrypoint.sh /usr/local/bin/ffms-entrypoint.sh
 RUN chmod +x /usr/local/bin/ffms-entrypoint.sh
 

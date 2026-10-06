@@ -2,8 +2,8 @@
 // Liveness probe for the host (Render health check, uptime monitors). Plain /healthz.php touches no database, so the
 // site counts as up as soon as the web server answers.
 //   ?db=1   also reports whether the database is reachable yet, and why not (a fresh start loads the demo data first)
-//   ?log=1  adds the start-up log of the built-in database and the processes involved, with anything that looks like
-//           a secret hidden. Meant for diagnosing a hosted deployment; remove it once hosting is stable.
+//   ?log=1  adds the start-up log of the built-in database and every process in the container, with anything that
+//           looks like a secret hidden. Meant for diagnosing a hosted deployment; remove it once hosting is stable.
 header('Content-Type: text/plain; charset=utf-8');
 header('Cache-Control: no-store');
 echo "ok\n";
@@ -23,19 +23,22 @@ if (isset($_GET['db']) || isset($_GET['log'])) {
 }
 
 if (isset($_GET['log'])) {
-    $hide = '/passw|secret|token|key|hash/i';
+    $hide = '/passw|secret|token|hash/i';
     echo "\n--- start-up log (last 60 lines) ---\n";
     $f = getenv('FFMS_BOOT_LOG') ?: '/tmp/ffms-boot.log';
     if (is_readable($f)) {
-        foreach (array_slice(file($f, FILE_IGNORE_NEW_LINES) ?: [], -60) as $l) echo preg_match($hide, $l) ? "[line hidden]\n" : substr($l, 0, 220) . "\n";
+        foreach (array_slice(file($f, FILE_IGNORE_NEW_LINES) ?: [], -60) as $l) {
+            echo preg_match($hide, $l) ? "[line hidden]\n" : substr($l, 0, 220) . "\n";
+        }
     } else {
         echo "(none: using an external database, or the start-up script has not written anything)\n";
     }
-    echo "\n--- processes ---\n";
-    foreach (glob('/proc/[0-9]*/cmdline') ?: [] as $p) {
-        $c = @file_get_contents($p);
-        if ($c !== false && preg_match('/mariadb|mysqld|entrypoint|timeout/i', $c) && !preg_match($hide, $c)) {
-            echo basename(dirname($p)) . ' ' . substr(trim(str_replace("\0", ' ', $c)), 0, 170) . "\n";
-        }
+    echo "\n--- processes (pid, parent, state, command) ---\n";
+    foreach (glob('/proc/[0-9]*/stat') ?: [] as $p) {
+        $stat = @file_get_contents($p);
+        if ($stat === false || !preg_match('/^(\d+) \((.*)\) (\S) (\d+)/s', $stat, $m)) continue;
+        $cmd = trim(str_replace("\0", ' ', (string)@file_get_contents(dirname($p) . '/cmdline')));
+        if ($cmd === '') $cmd = '[' . $m[2] . ']';
+        echo $m[1] . ' ' . $m[4] . ' ' . $m[3] . ' ' . (preg_match($hide, $cmd) ? '[hidden]' : substr($cmd, 0, 170)) . "\n";
     }
 }
