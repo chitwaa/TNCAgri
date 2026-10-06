@@ -23,6 +23,12 @@ RUN printf '<?php header("Location: /projects/ffms-frontend/login.php"); exit;\n
 RUN mkdir -p /var/www/html/projects/ffms-backend/api/uploads/photos \
     && chown -R www-data:www-data /var/www/html/projects/ffms-backend/api/uploads
 
+# Sprout (Gemini) and photo diagnosis can take 10-30 s, and a remote database adds latency to every query.
+RUN printf 'max_execution_time=120\nmemory_limit=256M\npost_max_size=12M\nupload_max_filesize=10M\n' \
+    > /usr/local/etc/php/conf.d/ffms.ini \
+    && echo 'ServerName localhost' > /etc/apache2/conf-available/servername.conf \
+    && a2enconf servername
+
 # Render injects $PORT and expects the app to listen on it.
 RUN sed -i 's/Listen 80/Listen ${PORT}/' /etc/apache2/ports.conf \
     && sed -i 's/:80>/:${PORT}>/' /etc/apache2/sites-available/000-default.conf

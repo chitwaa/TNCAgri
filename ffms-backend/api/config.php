@@ -84,7 +84,9 @@ function ffms_enforce_https(bool $api = false): void {
 define('MAIL_FROM', getenv('MAIL_FROM') ?: 'FFMS <noreply@ffms.local>');
 define('SMS_WEBHOOK_URL', getenv('SMS_WEBHOOK_URL') ?: '');      // an SMS gateway that accepts {"to","message"}; empty = SMS is recorded but not sent
 define('SMS_WEBHOOK_TOKEN', getenv('SMS_WEBHOOK_TOKEN') ?: '');
-define('APP_FRONTEND_URL', rtrim(getenv('APP_FRONTEND_URL') ?: 'http://localhost/projects/ffms-frontend', '/'));
+// On Render the public address is provided as RENDER_EXTERNAL_URL, so password-reset links work without extra setup.
+define('APP_FRONTEND_URL', rtrim(getenv('APP_FRONTEND_URL')
+    ?: (getenv('RENDER_EXTERNAL_URL') ? rtrim(getenv('RENDER_EXTERNAL_URL'), '/') . '/projects/ffms-frontend' : 'http://localhost/projects/ffms-frontend'), '/'));
 
 // Database settings (MySQL primary source of truth)
 define('DB_DRIVER', getenv('DB_DRIVER') ?: 'mysql');
@@ -93,6 +95,7 @@ define('DB_PORT',   getenv('DB_PORT')   ?: '3306');
 define('DB_NAME',   getenv('DB_NAME')   ?: 'ffms');
 define('DB_USER',   getenv('DB_USER')   ?: 'root');
 define('DB_PASS',   getenv('DB_PASS') !== false ? getenv('DB_PASS') : '');
+define('DB_TIMEOUT', max(2, (int)(getenv('DB_TIMEOUT') ?: 2))); // seconds to wait for the server; raise it for a remote database
 define('SQLITE_PATH', __DIR__ . '/../database/ffms.sqlite');
 
 // Region FFMS is deployed in. A farm whose GPS position falls outside it is almost certainly a data-entry

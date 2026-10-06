@@ -11,3 +11,6 @@ ffms-backend/api/uploads/photos/*
 
 .DS_Store
 Thumbs.db
+
+# Hosted-demo data: holds user accounts and password hashes, never commit
+ffms-backend/database/deploy/

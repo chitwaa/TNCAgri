@@ -1,0 +1,37 @@
+# Render Blueprint: New -> Blueprint -> pick this repo. Render builds ./Dockerfile and asks for the values
+# marked sync:false (they are secrets, so they are never stored in git). See DEPLOYMENT.md.
+services:
+  - type: web
+    name: tnc-agri
+    runtime: docker
+    plan: free
+    region: frankfurt            # db4free.net is in Germany; keeping the app next to it keeps every page fast
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /projects/ffms-frontend/healthz.php
+    autoDeploy: true
+    envVars:
+      # Database (db4free.net): paste the values from your db4free account
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        value: "3306"
+      - key: DB_NAME
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASS
+        sync: false
+      - key: DB_TIMEOUT          # seconds to wait for the remote database before giving up
+        value: "10"
+      # Sprout + photo diagnosis (Google Gemini)
+      - key: GEMINI_API_KEY
+        sync: false
+      # Signs login tokens; Render generates a random one and keeps it across deploys
+      - key: JWT_SECRET
+        generateValue: true
+      # Render terminates TLS and forwards the real protocol and client address
+      - key: FORCE_HTTPS
+        value: "true"
+      - key: TRUST_PROXY
+        value: "true"

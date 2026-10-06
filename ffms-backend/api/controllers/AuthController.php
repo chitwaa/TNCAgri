@@ -17,7 +17,7 @@ class AuthController extends BaseController {
 
     /** Block an IP after too many failed logins in a short window (uses audit_logs). */
     private function assertNotRateLimited(): void {
-        $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+        $ip = Middleware::clientIp();
         try {
             $stmt = $this->db->prepare("
                 SELECT COUNT(*) FROM audit_logs

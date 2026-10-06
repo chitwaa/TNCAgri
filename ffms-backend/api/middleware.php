@@ -148,10 +148,23 @@ class Middleware {
     /**
      * Records security and activity audit logs in MySQL audit_logs table.
      */
+    /**
+     * The visitor's address. Behind a trusted reverse proxy (TRUST_PROXY=true, e.g. Render) REMOTE_ADDR is the proxy
+     * itself, so the first X-Forwarded-For entry is used instead; otherwise that header is ignored (anyone can send it).
+     */
+    public static function clientIp(): string {
+        $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+        if (defined('APP_TRUST_PROXY') && APP_TRUST_PROXY && !empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
+            $first = trim(explode(',', $_SERVER['HTTP_X_FORWARDED_FOR'])[0]);
+            if (filter_var($first, FILTER_VALIDATE_IP)) return $first;
+        }
+        return $ip;
+    }
+
     public static function logAudit(?int $userId, string $action, ?int $resourceId = null, ?string $details = null): void {
         try {
             $pdo = getDbConnection();
-            $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+            $ip = self::clientIp();
             
             $det = $details !== null ? mb_substr($details, 0, 255) : null;
             try {

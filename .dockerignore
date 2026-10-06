@@ -8,3 +8,4 @@ ffms-backend/database/.setup_done
 .git
 .gitignore
 *.md
+ffms-backend/database/deploy
