@@ -1,4 +1,4 @@
--- TNC Agri (FFMS) - complete database structure for a NEW, EMPTY database (db4free.net, any MySQL 8 / MariaDB).
+-- TNC Agri (FFMS) - complete database structure for a NEW, EMPTY database (MariaDB or MySQL 8).
 -- Generated from the working local database, so it already contains every migrate_v*.sql change in its final form.
 -- Each table is dropped first: never run this against a database that holds data you want to keep.
 -- Load it with:  php ffms-backend/database/import_sql.php ffms-backend/database/deploy_all.sql

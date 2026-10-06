@@ -1,30 +1,21 @@
-# Render Blueprint: New -> Blueprint -> pick this repo. Render builds ./Dockerfile and asks for the values
-# marked sync:false (they are secrets, so they are never stored in git). See DEPLOYMENT.md.
+# Render Blueprint: New -> Blueprint -> pick this repo. Render builds ./Dockerfile and asks for the two values marked
+# sync:false (secrets are never stored in git). The demo database runs inside the container: no outside database
+# account is needed. See DEPLOYMENT.md.
 services:
   - type: web
     name: tnc-agri
     runtime: docker
     plan: free
-    region: frankfurt            # db4free.net is in Germany; keeping the app next to it keeps every page fast
+    region: frankfurt            # nearest Render region to Zambia
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /projects/ffms-frontend/healthz.php
     autoDeploy: true
     envVars:
-      # Database (db4free.net): paste the values from your db4free account
-      - key: DB_HOST
+      # Password for every demo account (8+ characters with a digit). You choose it when you create the service.
+      - key: DEMO_PASSWORD
         sync: false
-      - key: DB_PORT
-        value: "3306"
-      - key: DB_NAME
-        sync: false
-      - key: DB_USER
-        sync: false
-      - key: DB_PASS
-        sync: false
-      - key: DB_TIMEOUT          # seconds to wait for the remote database before giving up
-        value: "10"
-      # Sprout + photo diagnosis (Google Gemini)
+      # Sprout + photo diagnosis (Google Gemini). Optional: the rest of the app works without it.
       - key: GEMINI_API_KEY
         sync: false
       # Signs login tokens; Render generates a random one and keeps it across deploys
@@ -35,3 +26,5 @@ services:
         value: "true"
       - key: TRUST_PROXY
         value: "true"
+      # To use an external, persistent MySQL instead of the built-in one, also set DB_HOST, DB_PORT, DB_NAME,
+      # DB_USER and DB_PASS (and optionally DB_TIMEOUT=10).

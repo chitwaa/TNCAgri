@@ -1,67 +1,71 @@
-# Deploying TNC Agri live (free: Render + db4free.net)
+# Deploying TNC Agri live on Render (free)
 
-Why this combo: Render's free web service allows outbound HTTPS, so Sprout (Gemini), photo
-diagnosis and the weather forecast (Open-Meteo) keep working, unlike most free PHP hosts.
-db4free.net is a free MySQL host; it is explicitly a *testing* service (occasional downtime,
-200 MB cap), which is fine for a graded demo.
+The demo runs as **one container**: Apache + PHP and a MariaDB database inside the same Render service, filled
+with the anonymised demo seed every time it starts. No outside database account, no database password to manage.
+Render allows outbound HTTPS, so Sprout (Gemini), photo diagnosis and the weather forecast (Open-Meteo) work.
 
-## What is already prepared in the repo
-- [Dockerfile](Dockerfile): PHP 8.2 + Apache + `pdo_mysql`, same folder layout as XAMPP so the
-  frontend's `/projects/ffms-backend/api` path needs no changes. Raises PHP time and memory limits.
-- [render.yaml](render.yaml): Render Blueprint. Sets everything except the five secrets Render asks you for.
-- [ffms-backend/database/deploy_all.sql](ffms-backend/database/deploy_all.sql): the complete
-  database structure (80 tables) in its final form, generated from the working database.
-  It replaces the old `migrate_v*.sql` chain, whose `ADD COLUMN IF NOT EXISTS` is MariaDB-only and fails on MySQL 8.
-- [ffms-backend/database/import_sql.php](ffms-backend/database/import_sql.php): command-line loader for the
-  SQL files (no phpMyAdmin upload limits). Refuses to touch a database that already has users.
-- `ffms-backend/database/deploy/demo_data.sql` (**not in git**, holds accounts and password hashes): your
-  farms, crops, livestock, finance and staff. [build_deploy_sql.py](ffms-backend/database/build_deploy_sql.py)
-  regenerates both SQL files from the local database (see "Refreshing the demo data").
-
-Behaviour set for hosting: the database session always uses the same SQL mode as local MariaDB (so MySQL 8's
-stricter defaults can't reject queries), `DB_TIMEOUT` gives a remote database time to answer, and with
-`TRUST_PROXY=true` the visitor's real address (not Render's proxy) is used for the login rate limit and audit log.
+## What is in the repo
+- [Dockerfile](Dockerfile): `php:8.2-apache-bookworm` + MariaDB 10.11 (the engine the app was built on) + `pdo_mysql`,
+  same folder layout as XAMPP so the frontend's `/projects/ffms-backend/api` path needs no changes.
+- [docker/entrypoint.sh](docker/entrypoint.sh): on every start it launches MariaDB, creates the app's database account
+  (random password only the container knows), loads the seed, sets the demo password, then starts Apache.
+- [render.yaml](render.yaml): Render Blueprint. Asks only for `DEMO_PASSWORD` and `GEMINI_API_KEY`.
+- [ffms-backend/database/deploy_all.sql](ffms-backend/database/deploy_all.sql): complete database structure (80 tables).
+  It replaces the `migrate_v*.sql` chain, whose `ADD COLUMN IF NOT EXISTS` is MariaDB-only and fails on MySQL 8.
+- [ffms-backend/database/demo_seed.sql](ffms-backend/database/demo_seed.sql): sample farms, crops, livestock, finance,
+  sales and staff. **Anonymised**: the personal accounts became `Demo ...` accounts, there are no password hashes and no
+  audit log. [build_deploy_sql.py](ffms-backend/database/build_deploy_sql.py) regenerates both files from the local
+  database and refuses to write the seed if personal text survives.
+- [healthz.php](ffms-frontend/healthz.php): liveness probe for Render, touches no database.
 
 ## Steps
-
-### 1. Database (db4free.net)
-1. Sign up at https://www.db4free.net/signup.php and confirm the email.
-2. Note the hostname (`db4free.net`), port (`3306`), database name, username and password.
-3. From the project folder, in PowerShell (the password stays on your machine):
-   ```powershell
-   $env:DB_HOST="db4free.net"; $env:DB_PORT="3306"; $env:DB_NAME="<database>"; $env:DB_USER="<user>"; $env:DB_PASS="<password>"
-   C:\xampp\php\php.exe ffms-backend\database\import_sql.php ffms-backend\database\deploy_all.sql ffms-backend\database\deploy\demo_data.sql
-   ```
-   It prints `Done: 835 statements ... 80 tables`. Your existing local logins then work on the hosted copy.
-
-### 2. Render
 1. Sign up at https://render.com with GitHub (no card needed) and allow it to read the private repo
    `chitwalwando/Web-ServerSide`.
-2. **New → Blueprint**, pick the repo, branch `main`. Render reads `render.yaml`.
-3. It asks for five values: `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASS` (from step 1) and `GEMINI_API_KEY`
-   (use a **new** key, the old one was pasted in chat). `JWT_SECRET` is generated for you.
-4. **Apply**. The first build takes a few minutes. The address is `https://tnc-agri.onrender.com`
-   (Render adds a suffix if the name is taken).
+2. **New → Blueprint**, pick the repo, branch `main`. Render reads `render.yaml` and asks for:
+   - `DEMO_PASSWORD`: the password every demo account will use (8+ characters with a digit). You choose it.
+   - `GEMINI_API_KEY`: a **new** Gemini key (the old one was pasted in chat). Leave it empty and everything works except Sprout and photo diagnosis.
+3. **Apply**. The first build takes several minutes (it installs MariaDB). The address looks like
+   `https://tnc-agri.onrender.com`; if Render added a suffix, use the one it shows.
+4. Open `https://<your-service>.onrender.com/projects/ffms-frontend/login.php`.
 
-### 3. Check it
-- `https://<your-service>.onrender.com/projects/ffms-frontend/login.php`: sign in.
-- Open Sprout and ask for something; open What-if; open Pests and try *Diagnose from photo*.
-- If the page shows an error, Render dashboard → the service → **Logs**.
+Demo accounts (all use `DEMO_PASSWORD`):
+
+| Role | Email |
+|---|---|
+| Admin | `admin@ffms.local` |
+| Farm owner | `chileshe.banda@ffms.test` |
+| Agronomist | `bwalya.mulenga@ffms.test` |
+| Manager | `manager.14@demo.tnc-agri.test` |
+| Accountant | `accountant.15@demo.tnc-agri.test` |
+| Worker | `worker.48@demo.tnc-agri.test` |
+| Admin (second) | `admin.92@demo.tnc-agri.test` |
+| Agronomist (second) | `agronomist.94@demo.tnc-agri.test` |
+
+If you leave `DEMO_PASSWORD` empty or too weak, the container makes up a password and prints it in the service
+**Logs** (look for `[ffms] Demo password`). If anything looks wrong, Render dashboard → the service → **Logs**.
 
 ## Things to know
-- The free instance **sleeps after ~15 minutes idle** and takes 30-60 s to wake. Open the site a minute before you
-  present. A free uptime monitor (e.g. UptimeRobot) pinging `/projects/ffms-frontend/healthz.php` every 5 minutes keeps it awake.
-- Render's free disk is **temporary**: uploaded pest photos disappear on every restart or redeploy.
-- Emails and SMS (password reset, alerts) are not sent: there is no mail server in the container. The app records the
-  failure and carries on.
-- db4free can be slow or briefly down; export the data from its phpMyAdmin now and then if it matters.
-- Anyone who has the URL can reach the login page. Change the demo passwords (see `database/seed/test_accounts.txt`)
-  before sharing the address widely.
+- **The data resets whenever the container restarts**: after the free instance sleeps, on every redeploy. Anything
+  added during a demo stays while the site is awake, then the next start begins again from the seed. That is also what makes
+  the demo reliable: it always opens in the same state.
+- The free instance **sleeps after ~15 minutes idle** and takes about a minute to wake (it also reloads the seed).
+  Open the site a couple of minutes before you present. A free uptime monitor (e.g. UptimeRobot) pinging
+  `/projects/ffms-frontend/healthz.php` every 5 minutes keeps it awake.
+- Uploaded pest photos disappear on restart too (the free disk is temporary).
+- Emails and SMS (password reset, alerts) are not sent: there is no mail server in the container.
+- Behind Render's proxy the app uses `TRUST_PROXY` to see each visitor's real address for the login rate limit.
+- Anyone with the URL can reach the login page; the only password is `DEMO_PASSWORD`, so choose one you don't use elsewhere.
 
-## Refreshing the demo data
-After changing local data or the schema, rebuild both SQL files from the local database:
-```bash
-python ffms-backend/database/build_deploy_sql.py
+## If you need the data to persist
+Point the app at an external MySQL 8 or MariaDB by adding `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`
+(and `DB_TIMEOUT=10`) in the Render **Environment** tab. The built-in database then stays off. Load it from your
+machine with the importer (the password never leaves your terminal):
+```powershell
+$env:DB_HOST="<host>"; $env:DB_PORT="3306"; $env:DB_NAME="<database>"; $env:DB_USER="<user>"; $env:DB_PASS="<password>"
+C:\xampp\php\php.exe ffms-backend\database\import_sql.php ffms-backend\database\deploy_all.sql ffms-backend\database\demo_seed.sql
 ```
-then load them into the hosted database as in step 1. The importer refuses a database that already has users;
-add `--force` to wipe it and start over.
+To bring your real accounts and data instead, load `ffms-backend/database/deploy/demo_data.sql` (git-ignored, holds real
+accounts and password hashes) in place of `demo_seed.sql`. The importer refuses a database that already has users;
+`--force` wipes it first. **Do not use db4free.net**: the domain now redirects to an unrelated website.
+
+Rebuild the SQL files after changing local data or the schema: `python ffms-backend/database/build_deploy_sql.py`.

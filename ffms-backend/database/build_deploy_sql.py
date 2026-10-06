@@ -1,12 +1,15 @@
 """
-Rebuild the two SQL files used to put TNC Agri on a hosted MySQL (see DEPLOYMENT.md), from the local XAMPP database:
+Rebuild the SQL files used to host TNC Agri (see DEPLOYMENT.md) from the local XAMPP database:
 
-  deploy_all.sql          structure only, final form (replaces the migrate_v*.sql chain, which uses MariaDB-only
-                          "ADD COLUMN IF NOT EXISTS" and fails on MySQL 8). Safe to commit.
-  deploy/demo_data.sql    the data. Holds accounts and password hashes: git-ignored, keep it private.
+  deploy_all.sql          structure only, final form (replaces the migrate_v*.sql chain, whose MariaDB-only
+                          "ADD COLUMN IF NOT EXISTS" fails on MySQL 8). Safe to commit.
+  demo_seed.sql           demo data for the all-in-one Render container. ANONYMISED: demo-named user accounts, no
+                          password hashes (the container sets them at start-up), no audit log. Safe to commit.
+  deploy/demo_data.sql    the full data as it is on this machine, for loading into an external database with
+                          import_sql.php. Holds real accounts and password hashes: git-ignored, keep it private.
 
 Usage:  python ffms-backend/database/build_deploy_sql.py
-Needs the local database to be called `ffms` and mysqldump (XAMPP's by default, or set MYSQLDUMP).
+Needs the local database to be called `ffms` and XAMPP's MariaDB tools (or set MYSQLBIN).
 """
 import os
 import re
@@ -14,48 +17,119 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MYSQLDUMP = os.environ.get('MYSQLDUMP', r'C:\xampp\mysql\bin\mysqldump.exe')
+BIN = os.environ.get('MYSQLBIN', r'C:\xampp\mysql\bin')
+MYSQLDUMP = os.path.join(BIN, 'mysqldump.exe')
+MYSQL = os.path.join(BIN, 'mysql.exe')
 SCHEMA = os.environ.get('DB_NAME', 'ffms')
+SCRATCH = 'ffms_seedbuild'
 OUT_SCHEMA = os.path.join(HERE, 'deploy_all.sql')
+OUT_SEED = os.path.join(HERE, 'demo_seed.sql')
 OUT_DIR = os.path.join(HERE, 'deploy')
 OUT_DATA = os.path.join(OUT_DIR, 'demo_data.sql')
 
-# Not worth carrying to the hosted copy: chat history, queued messages, tokens, regenerated or file-backed rows.
+# Not worth carrying to a hosted copy: chat history, queued messages, tokens, regenerated or file-backed rows.
 SKIP_DATA = ['revoked_tokens', 'password_resets', 'message_outbox', 'assistant_actions', 'assistant_briefings',
              'assistant_conversations', 'assistant_memory', 'assistant_messages', 'weather_cache', 'photos',
              'notifications']
+# The shipped seed also leaves out the audit log (it records real e-mail addresses and IPs from testing).
+SEED_SKIP = SKIP_DATA + ['audit_logs']
+# Accounts on these domains are demo accounts that belong to the sample data and are kept as they are.
+KEEP_DOMAINS = ('@ffms.local', '@ffms.test')
 
 
-def dump(args):
-    p = subprocess.run([MYSQLDUMP, '-uroot', '--default-character-set=utf8mb4', '--skip-comments', '--skip-triggers',
-                        '--single-transaction'] + args, capture_output=True)
+def run(cmd, stdin=None):
+    p = subprocess.run(cmd, input=stdin, capture_output=True)
     if p.returncode != 0:
         sys.exit(p.stderr.decode('utf-8', 'replace'))
     return p.stdout.decode('utf-8').replace('\r\n', '\n')
 
 
+def dump(args):
+    return run([MYSQLDUMP, '-uroot', '--default-character-set=utf8mb4', '--skip-comments', '--skip-triggers',
+                '--single-transaction'] + args)
+
+
+def sql(db, text, *flags):
+    return run([MYSQL, '-uroot', '--default-character-set=utf8mb4', *flags, db], stdin=text.encode('utf-8'))
+
+
+def write(path, text):
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(text)
+
+
 os.makedirs(OUT_DIR, exist_ok=True)
 
-# Structure
+# ── structure ────────────────────────────────────────────────────────────
 s = dump(['--no-data', SCHEMA])
 s = re.sub(r' AUTO_INCREMENT=\d+', '', s)               # a fresh install starts counting from 1
 s = re.sub(r'\n{3,}', '\n\n', s).strip() + '\n'
 header = (
-    "-- TNC Agri (FFMS) - complete database structure for a NEW, EMPTY database (db4free.net, any MySQL 8 / MariaDB).\n"
+    "-- TNC Agri (FFMS) - complete database structure for a NEW, EMPTY database (MariaDB or MySQL 8).\n"
     "-- Generated from the working local database, so it already contains every migrate_v*.sql change in its final form.\n"
     "-- Each table is dropped first: never run this against a database that holds data you want to keep.\n"
     "-- Load it with:  php ffms-backend/database/import_sql.php ffms-backend/database/deploy_all.sql\n\n"
 )
-with open(OUT_SCHEMA, 'w', encoding='utf-8', newline='\n') as f:
-    f.write(header + s)
+write(OUT_SCHEMA, header + s)
 print('structure: %d tables -> %s' % (len(re.findall(r'^CREATE TABLE ', s, re.M)), OUT_SCHEMA))
 
-# Data
-d = dump(['--no-create-info', '--complete-insert', '--net_buffer_length=16384']
-         + ['--ignore-table=%s.%s' % (SCHEMA, t) for t in SKIP_DATA] + [SCHEMA])
-d = re.sub(r'\n{3,}', '\n\n', d).strip() + '\n'
-dhead = ("-- TNC Agri demo data (farms, crops, livestock, finance, sales, staff...). Contains user accounts and password hashes:\n"
-         "-- keep this file private, never commit it. Load AFTER deploy_all.sql with import_sql.php.\n\n")
-with open(OUT_DATA, 'w', encoding='utf-8', newline='\n') as f:
-    f.write(dhead + d)
-print('data: %d INSERT statements -> %s' % (len(re.findall(r'^INSERT INTO ', d, re.M)), OUT_DATA))
+# ── full data (private) ─────────────────────────────────────────────────
+ignore = lambda tables: ['--ignore-table=%s.%s' % (SCHEMA, t) for t in tables]
+full = dump(['--no-create-info', '--complete-insert', '--net_buffer_length=16384'] + ignore(SKIP_DATA) + [SCHEMA])
+full = re.sub(r'\n{3,}', '\n\n', full).strip() + '\n'
+write(OUT_DATA, "-- TNC Agri demo data as on the developer machine. Contains real accounts and password hashes:\n"
+                "-- keep this file private, never commit it. Load AFTER deploy_all.sql with import_sql.php.\n\n" + full)
+print('data (private): %d INSERT statements -> %s' % (len(re.findall(r'^INSERT INTO ', full, re.M)), OUT_DATA))
+
+# ── anonymised seed (committed) ──────────────────────────────────────────
+sql('mysql', 'DROP DATABASE IF EXISTS %s; CREATE DATABASE %s CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;' % (SCRATCH, SCRATCH))
+try:
+    sql(SCRATCH, open(OUT_SCHEMA, encoding='utf-8').read())
+    sql(SCRATCH, full)
+
+    rows = run([MYSQL, '-uroot', '-N', '--default-character-set=utf8mb4', '-e',
+                "SELECT id, name, email, IFNULL(phone,''), role FROM %s.users" % SCRATCH]).strip().split('\n')
+    personal, stmts = [], []
+    for line in rows:
+        uid, name, email, phone, role = line.split('\t')
+        if email.lower().endswith(KEEP_DOMAINS):
+            continue
+        new_name = 'Demo ' + role.replace('_', ' ').title()
+        new_email = '%s.%s@demo.tnc-agri.test' % (role, uid)
+        personal.append((name, new_name)); personal.append((email, new_email))
+        if phone: personal.append((phone, '0970 000 000'))
+        stmts.append("UPDATE users SET name=%s, email=%s, phone=NULL WHERE id=%s;" % (repr(new_name), repr(new_email), uid))
+    # No real password hash ever leaves this machine; the container sets the demo password when it starts.
+    stmts.append("UPDATE users SET password_hash='!';")
+    stmts.append("DELETE FROM audit_logs;")
+    # The same names/e-mails also appear inside other tables' text (employees, alert texts...): rewrite them everywhere.
+    cols = run([MYSQL, '-uroot', '-N', '-e',
+                "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema='%s' "
+                "AND data_type IN ('char','varchar','tinytext','text','mediumtext','longtext') "
+                "AND table_name NOT IN ('users','audit_logs')" % SCRATCH]).strip().split('\n')
+    for line in cols:
+        t, c = line.split('\t')
+        for old, new in personal:
+            stmts.append("UPDATE `%s` SET `%s`=REPLACE(`%s`,%s,%s) WHERE `%s` LIKE %s;" %
+                         (t, c, c, repr(old), repr(new), c, repr('%' + old + '%')))
+    sql(SCRATCH, '\n'.join(stmts))
+
+    seed = run([MYSQLDUMP, '-uroot', '--default-character-set=utf8mb4', '--skip-comments', '--skip-triggers',
+                '--single-transaction', '--no-create-info', '--complete-insert', '--net_buffer_length=16384']
+               + ['--ignore-table=%s.%s' % (SCRATCH, t) for t in SEED_SKIP] + [SCRATCH])
+finally:
+    sql('mysql', 'DROP DATABASE IF EXISTS %s;' % SCRATCH)
+
+seed = re.sub(r'\n{3,}', '\n\n', seed).strip() + '\n'
+# Fail loudly if anything personal survived (any case), rather than commit it.
+low = seed.lower()
+leaks = sorted({old for old, _ in personal if old.lower() in low}
+               | {w for old, _ in personal if '@' not in old for w in re.split(r'\s+', old)
+                  if len(w) >= 5 and re.search(r'\b' + re.escape(w.lower()) + r'\b', low)})
+if leaks:
+    sys.exit('Refusing to write the seed: personal text is still present: %s' % ', '.join(leaks))
+write(OUT_SEED, "-- TNC Agri demo seed: sample farms, crops, livestock, finance, sales and staff with ANONYMISED user accounts.\n"
+                "-- Password hashes are placeholders; the container sets the demo password at start-up (docker/entrypoint.sh).\n"
+                "-- Generated by build_deploy_sql.py. Load AFTER deploy_all.sql.\n\n" + seed)
+print('seed (public): %d INSERT statements, %d accounts anonymised -> %s' %
+      (len(re.findall(r'^INSERT INTO ', seed, re.M)), len(stmts and [p for p in personal if '@' in p[0]]), OUT_SEED))

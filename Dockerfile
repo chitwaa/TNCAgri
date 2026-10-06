@@ -1,7 +1,11 @@
-FROM php:8.2-apache
+FROM php:8.2-apache-bookworm
 
-# pdo_mysql: the app talks to MySQL (db4free.net) exclusively via PDO.
-RUN docker-php-ext-install pdo_mysql \
+# The demo database (MariaDB, the same engine the app was built on) runs inside this container, so hosting needs
+# no outside database account. pdo_mysql is how PHP talks to it (or to any external MySQL when DB_HOST is set).
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends mariadb-server mariadb-client \
+    && rm -rf /var/lib/apt/lists/* \
+    && docker-php-ext-install pdo_mysql \
     && a2enmod rewrite headers
 
 # Let .htaccess files (already in the repo) actually take effect.
@@ -14,20 +18,34 @@ RUN printf '<Directory /var/www/html>\n    AllowOverride All\n</Directory>\n' \
 COPY ffms-backend/  /var/www/html/projects/ffms-backend/
 COPY ffms-frontend/ /var/www/html/projects/ffms-frontend/
 
+# The SQL seeds are only for the start-up script: move them out of the web root.
+RUN mkdir -p /opt/ffms \
+    && cp /var/www/html/projects/ffms-backend/database/deploy_all.sql \
+          /var/www/html/projects/ffms-backend/database/demo_seed.sql /opt/ffms/ \
+    && rm -f /var/www/html/projects/ffms-backend/database/*.sql
+
+COPY docker/entrypoint.sh /usr/local/bin/ffms-entrypoint.sh
+RUN chmod +x /usr/local/bin/ffms-entrypoint.sh
+
 # Root landing page: send "/" straight to the app instead of Apache's default page.
 RUN printf '<?php header("Location: /projects/ffms-frontend/login.php"); exit;\n' \
     > /var/www/html/index.php \
     && rm -f /var/www/html/index.html
 
-# Writable upload dirs (Render's free filesystem is ephemeral — this only survives until the next restart/deploy).
+# Writable upload dirs (Render's free filesystem is ephemeral: this only lasts until the next restart/deploy).
 RUN mkdir -p /var/www/html/projects/ffms-backend/api/uploads/photos \
     && chown -R www-data:www-data /var/www/html/projects/ffms-backend/api/uploads
 
-# Sprout (Gemini) and photo diagnosis can take 10-30 s, and a remote database adds latency to every query.
+# Sprout (Gemini) and photo diagnosis can take 10-30 s.
 RUN printf 'max_execution_time=120\nmemory_limit=256M\npost_max_size=12M\nupload_max_filesize=10M\n' \
     > /usr/local/etc/php/conf.d/ffms.ini \
     && echo 'ServerName localhost' > /etc/apache2/conf-available/servername.conf \
     && a2enconf servername
+
+# 512 MB has to hold Apache, PHP and MariaDB together: cap the number of PHP workers.
+RUN printf '<IfModule mpm_prefork_module>\n    StartServers 2\n    MinSpareServers 1\n    MaxSpareServers 3\n    MaxRequestWorkers 8\n    MaxConnectionsPerChild 500\n</IfModule>\n' \
+    > /etc/apache2/conf-available/ffms-mpm.conf \
+    && a2enconf ffms-mpm
 
 # Render injects $PORT and expects the app to listen on it.
 RUN sed -i 's/Listen 80/Listen ${PORT}/' /etc/apache2/ports.conf \
@@ -35,3 +53,5 @@ RUN sed -i 's/Listen 80/Listen ${PORT}/' /etc/apache2/ports.conf \
 
 ENV PORT=80
 EXPOSE 80
+ENTRYPOINT ["/usr/local/bin/ffms-entrypoint.sh"]
+CMD ["apache2-foreground"]
