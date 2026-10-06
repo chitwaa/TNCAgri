@@ -116,8 +116,15 @@ bringup_db() {
 # Sign-in tokens need one secret shared by every Apache worker. Render's Blueprint generates JWT_SECRET; a service
 # created by hand may not have it, and without it each request would invent its own secret and reject the last one's token.
 if [ -z "${JWT_SECRET:-}" ]; then
-    export JWT_SECRET="$(rand 32)"
-    log "JWT_SECRET is not set: generated one for this container (everyone is signed out when the container restarts)"
+    if [ -n "${DB_HOST:-}" ] && [ -n "${DB_PASS:-}" ]; then
+        # An external database keeps its data across restarts, so keep people signed in too: derive the secret from the
+        # database password (the same value config.php falls back to), so it is identical on every start.
+        export JWT_SECRET="$(printf 'ffms-jwt|%s' "$DB_PASS" | sha256sum | cut -d' ' -f1)"
+        log "JWT_SECRET is not set: derived a stable one from DB_PASS (sign-ins survive restarts)"
+    else
+        export JWT_SECRET="$(rand 32)"
+        log "JWT_SECRET is not set: generated one for this container (everyone is signed out when the container restarts)"
+    fi
 fi
 
 if [ -z "${DB_HOST:-}" ]; then

@@ -3,7 +3,9 @@ Rebuild the SQL files used to host TNC Agri (see DEPLOYMENT.md) from the local X
 
   deploy_all.sql          structure only, final form (replaces the migrate_v*.sql chain, whose MariaDB-only
                           "ADD COLUMN IF NOT EXISTS" fails on MySQL 8). Safe to commit.
-  demo_seed.sql           demo data for the all-in-one Render container. ANONYMISED: demo-named user accounts, no
+  reference_data.sql      the pest/disease knowledge base: the only data an otherwise EMPTY system needs. Safe to commit.
+  demo_seed.sql           demo data for the Render container and for a hosted MySQL (computed columns are left out, which
+                          MySQL 8 requires). ANONYMISED: demo-named user accounts, no
                           password hashes (the container sets them at start-up), no audit log. Safe to commit.
   deploy/demo_data.sql    the full data as it is on this machine, for loading into an external database with
                           import_sql.php. Holds real accounts and password hashes: git-ignored, keep it private.
@@ -24,6 +26,7 @@ SCHEMA = os.environ.get('DB_NAME', 'ffms')
 SCRATCH = 'ffms_seedbuild'
 OUT_SCHEMA = os.path.join(HERE, 'deploy_all.sql')
 OUT_SEED = os.path.join(HERE, 'demo_seed.sql')
+OUT_REF = os.path.join(HERE, 'reference_data.sql')
 OUT_DIR = os.path.join(HERE, 'deploy')
 OUT_DATA = os.path.join(OUT_DIR, 'demo_data.sql')
 
@@ -58,6 +61,85 @@ def write(path, text):
         f.write(text)
 
 
+def generated_columns():
+    """{table: {column}} of computed (GENERATED) columns. MariaDB tolerates a value for them in an INSERT, MySQL 8 refuses it
+    (error 3105), so they are left out of the data files: the database works them out itself."""
+    out = {}
+    q = ("SELECT table_name, column_name FROM information_schema.columns WHERE table_schema='%s' "
+         "AND extra LIKE '%%GENERATED%%'" % SCHEMA)
+    for line in run([MYSQL, '-uroot', '-N', '-e', q]).strip().split('\n'):
+        if line.strip():
+            t, c = line.strip().split('\t')
+            out.setdefault(t, set()).add(c)
+    return out
+
+
+def split_top(text, sep=','):
+    """Split on `sep` outside quotes and parentheses."""
+    parts, buf, depth, q, i = [], [], 0, None, 0
+    while i < len(text):
+        c = text[i]
+        if q:
+            buf.append(c)
+            if c == '\\' and q != '`':
+                i += 1
+                buf.append(text[i])
+            elif c == q:
+                if i + 1 < len(text) and text[i + 1] == q:
+                    i += 1
+                    buf.append(text[i])
+                else:
+                    q = None
+        elif c in ('\'', '"', '`'):
+            q = c
+            buf.append(c)
+        elif c == '(':
+            depth += 1
+            buf.append(c)
+        elif c == ')':
+            depth -= 1
+            buf.append(c)
+        elif c == sep and depth == 0:
+            parts.append(''.join(buf))
+            buf = []
+        else:
+            buf.append(c)
+        i += 1
+    parts.append(''.join(buf))
+    return parts
+
+
+INSERT_LINE = re.compile(r"^INSERT INTO `([^`]+)` \((.*?)\) VALUES (.*);$", re.S)
+
+
+def strip_generated(sql, gen):
+    """Remove the computed columns from every `INSERT INTO t (cols) VALUES (...),(...);` line (mysqldump writes one per line)."""
+    if not gen:
+        return sql
+    out = []
+    for line in sql.split('\n'):
+        m = INSERT_LINE.match(line) if line.startswith('INSERT INTO `') else None
+        if not m or m.group(1) not in gen:
+            out.append(line)
+            continue
+        table, cols, vals = m.groups()
+        names = [c.strip().strip('`') for c in cols.split(',')]
+        drop = {i for i, n in enumerate(names) if n in gen[table]}
+        if not drop:
+            out.append(line)
+            continue
+        rows = []
+        for tup in split_top(vals):
+            cells = split_top(tup.strip()[1:-1])
+            if len(cells) != len(names):
+                sys.exit('Cannot strip generated columns of %s: a row has %d values for %d columns' % (table, len(cells), len(names)))
+            rows.append('(' + ','.join(c for i, c in enumerate(cells) if i not in drop) + ')')
+        keep = ', '.join('`%s`' % n for i, n in enumerate(names) if i not in drop)
+        out.append('INSERT INTO `%s` (%s) VALUES %s;' % (table, keep, ','.join(rows)))
+    return '\n'.join(out)
+
+
+GENERATED = generated_columns()
 os.makedirs(OUT_DIR, exist_ok=True)
 
 # ── structure ────────────────────────────────────────────────────────────
@@ -71,12 +153,21 @@ header = (
     "-- Load it with:  php ffms-backend/database/import_sql.php ffms-backend/database/deploy_all.sql\n\n"
 )
 write(OUT_SCHEMA, header + s)
+
+# Reference data the app needs even in an otherwise EMPTY system (the pest and disease knowledge base behind photo diagnosis and
+# the advisor). Nothing here belongs to a farm or a person.
+ref = dump(['--no-create-info', '--complete-insert', '--net_buffer_length=16384', SCHEMA, 'pest_knowledge_base'])
+ref = strip_generated(re.sub(r'\n{3,}', '\n\n', ref).strip() + '\n', GENERATED)
+write(OUT_REF, "-- TNC Agri reference data: the pest and disease knowledge base. Load AFTER deploy_all.sql to start an empty system.\n"
+               "-- Generated by build_deploy_sql.py.\n\n" + ref)
+print('reference data: %d INSERT statements -> %s' % (len(re.findall(r'^INSERT INTO ', ref, re.M)), OUT_REF))
 print('structure: %d tables -> %s' % (len(re.findall(r'^CREATE TABLE ', s, re.M)), OUT_SCHEMA))
 
 # ── full data (private) ─────────────────────────────────────────────────
 ignore = lambda tables: ['--ignore-table=%s.%s' % (SCHEMA, t) for t in tables]
 full = dump(['--no-create-info', '--complete-insert', '--net_buffer_length=16384'] + ignore(SKIP_DATA) + [SCHEMA])
 full = re.sub(r'\n{3,}', '\n\n', full).strip() + '\n'
+full = strip_generated(full, GENERATED)
 write(OUT_DATA, "-- TNC Agri demo data as on the developer machine. Contains real accounts and password hashes:\n"
                 "-- keep this file private, never commit it. Load AFTER deploy_all.sql with import_sql.php.\n\n" + full)
 print('data (private): %d INSERT statements -> %s' % (len(re.findall(r'^INSERT INTO ', full, re.M)), OUT_DATA))
@@ -158,6 +249,7 @@ finally:
     sql('mysql', 'DROP DATABASE IF EXISTS %s;' % SCRATCH)
 
 seed = re.sub(r'\n{3,}', '\n\n', seed).strip() + '\n'
+seed = strip_generated(seed, GENERATED)
 # Fail loudly if anything personal survived (any case), rather than commit it.
 low = seed.lower()
 leaks = sorted({old for old, _ in personal if old.lower() in low}

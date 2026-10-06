@@ -14,6 +14,18 @@ require_once __DIR__ . '/../db.php';
 
 class MessageService {
 
+    /** Has this active user switched email or SMS alerts on? (One lookup, so a caller with many alerts can skip the rest.) */
+    public static function optedIn(int $userId): bool {
+        try {
+            $stmt = getDbConnection()->prepare('SELECT notify_email, notify_sms, active FROM users WHERE id = ?');
+            $stmt->execute([$userId]);
+            $u = $stmt->fetch();
+            return $u && (int)$u['active'] && ((int)$u['notify_email'] || (int)$u['notify_sms']);
+        } catch (Throwable $e) {
+            return false;
+        }
+    }
+
     /** Alert a user through the channels they opted into. */
     public static function forUser(int $userId, string $subject, string $body): void {
         try {

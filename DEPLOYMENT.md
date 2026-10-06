@@ -45,9 +45,9 @@ If you leave `DEMO_PASSWORD` empty or too weak, the container makes up a passwor
 **Logs** (look for `[ffms] Demo password`). If anything looks wrong, Render dashboard → the service → **Logs**.
 
 ## Things to know
-- **The data resets whenever the container restarts**: after the free instance sleeps, on every redeploy. Anything
-  added during a demo stays while the site is awake, then the next start begins again from the seed. That is also what makes
-  the demo reliable: it always opens in the same state.
+- **With the built-in database the data resets whenever the container restarts**: after the free instance sleeps, on every
+  redeploy. Anything added stays while the site is awake, then the next start begins again from the seed. That makes a demo
+  reliable, but nothing is kept. To keep data, use a real database: see *Make the data permanent* below.
 - The free instance **sleeps after ~15 minutes idle** and takes about a minute to wake (it also reloads the seed).
   Open the site a couple of minutes before you present. A free uptime monitor (e.g. UptimeRobot) pinging
   `/projects/ffms-frontend/healthz.php` every 5 minutes keeps it awake.
@@ -68,16 +68,57 @@ If you leave `DEMO_PASSWORD` empty or too weak, the container makes up a passwor
   creates survives. Read `healthz.php?selftest=1&token=<value>`, then delete the file and push again. Last run on Render:
   735 checks, 0 failures; peak memory 247 MB of 512 MB.
 
-## If you need the data to persist
-Point the app at an external MySQL 8 or MariaDB by adding `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`
-(and `DB_TIMEOUT=10`) in the Render **Environment** tab. The built-in database then stays off. Load it from your
-machine with the importer (the password never leaves your terminal):
-```powershell
-$env:DB_HOST="<host>"; $env:DB_PORT="3306"; $env:DB_NAME="<database>"; $env:DB_USER="<user>"; $env:DB_PASS="<password>"
-C:\xampp\php\php.exe ffms-backend\database\import_sql.php ffms-backend\database\deploy_all.sql ffms-backend\database\demo_seed.sql
-```
-To bring your real accounts and data instead, load `ffms-backend/database/deploy/demo_data.sql` (git-ignored, holds real
-accounts and password hashes) in place of `demo_seed.sql`. The importer refuses a database that already has users;
-`--force` wipes it first. **Do not use db4free.net**: the domain now redirects to an unrelated website.
+## Make the data permanent: a real database (Aiven, free)
+Everything above resets because the built-in database lives on the container's temporary disk. To keep what people
+enter, point the app at an external MySQL. [Aiven's free MySQL](https://aiven.io/free-mysql-database) needs no card and
+gives 1 GB. When `DB_HOST` is set the built-in database stays off and nothing is reloaded at start-up.
 
-Rebuild the SQL files after changing local data or the schema: `python ffms-backend/database/build_deploy_sql.py`.
+The whole path (TLS to Aiven, the loader, an empty system with the first administrator, the app's queries on MySQL 8) was
+rehearsed against a local MySQL 8.0.39 that required encrypted connections, as Aiven does.
+
+**1. Create the database.** aiven.io, sign up, *Create service*, **MySQL**, plan **Free**. Pick the region **closest to
+Render's Frankfurt** (AWS Europe, Frankfurt `eu-central-1` if it is offered): every page makes dozens of queries, so the
+distance between the app and the database matters. When the service says *Running*, open its overview and note
+**Host**, **Port**, **User** (`avnadmin`), **Password** and **Database** (`defaultdb`), and download the **CA certificate**
+(`ca.pem`).
+
+**2. Load it from your PC** (the password stays in your terminal). PowerShell, from the project folder:
+```powershell
+cd C:\xampp\htdocs\projects
+$env:DB_HOST="<host>"; $env:DB_PORT="<port>"; $env:DB_NAME="defaultdb"; $env:DB_USER="avnadmin"; $env:DB_PASS="<password>"
+$env:DB_SSL_CA="C:\path\to\ca.pem"
+$env:ADMIN_PASSWORD="<the password you want for your own login: 8+ characters with a digit>"
+C:\xampp\php\php.exe ffms-backend\database\import_sql.php ffms-backend\database\deploy_all.sql ffms-backend\database\reference_data.sql --admin-email=you@example.com "--admin-name=Your Name"
+```
+It prints `Connected ... encrypted (TLS_...)`, loads the 80 tables and the pest knowledge base in a few seconds and creates
+your administrator. This is an **empty system**: no farms, crops or sales; you add your own, or add people from *Users*.
+- Want the anonymised sample farm instead? Add `ffms-backend\database\demo_seed.sql` after `deploy_all.sql` and `--set-password`
+  with `$env:DEMO_PASSWORD="..."` set (every demo account then uses it).
+- The importer refuses a database that already has users. `--force` wipes it and starts again, which is also how you
+  reset the data. `--slow` sends one statement at a time if you need an error to name the exact statement.
+
+**3. Point Render at it.** Service, *Environment*, add (then Save; Render redeploys):
+
+| Variable | Value |
+|---|---|
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` | the five values from Aiven |
+| `DB_SSL_CA_PEM` | the **full text** of `ca.pem` (open it in Notepad, copy everything, paste) |
+| `DB_TIMEOUT` | `10` |
+
+`DEMO_PASSWORD` is not used any more. If you do not set `JWT_SECRET`, the container derives a stable one from `DB_PASS`, so
+people stay signed in across restarts.
+
+**4. Check.** `healthz.php?db=1` says `database: ready`; sign in with the administrator from step 2; add something, wait for
+the instance to sleep and wake (or redeploy), and it is still there.
+
+Good to know:
+- Aiven's free service may **power off after a long period without use**. Before a demo, open the Aiven console and check
+  it says *Running* (switch it on if not). While it is off the app answers `database: not ready yet`.
+- Connection problems: a wrong or missing certificate gives `Cannot connect to MySQL using SSL`. `DB_SSL_VERIFY=0`
+  encrypts without checking the certificate matches the host name (a last resort); `DB_SSL=1` alone encrypts without any
+  certificate. Without any `DB_SSL*` setting the connection is plain, which Aiven refuses.
+- Passwords you saved in the old container database are gone: it was rebuilt from the seed each time.
+- **Do not use db4free.net**: the domain now redirects to an unrelated website.
+
+Rebuild the SQL files after changing local data or the schema: `python ffms-backend/database/build_deploy_sql.py`
+(it also leaves out computed columns, which MySQL 8 refuses to accept values for).

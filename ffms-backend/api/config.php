@@ -107,6 +107,32 @@ define('DB_PASS',   getenv('DB_PASS') !== false ? getenv('DB_PASS') : '');
 define('DB_TIMEOUT', max(2, (int)(getenv('DB_TIMEOUT') ?: 2))); // seconds to wait for the server; raise it for a remote database
 define('SQLITE_PATH', __DIR__ . '/../database/ffms.sqlite');
 
+/**
+ * Extra PDO options for a database reached over TLS. Managed MySQL services (Aiven and most others) refuse a plain connection.
+ *   DB_SSL_CA      path to the CA certificate file the provider gives you; the server is then verified (preferred)
+ *   DB_SSL_CA_PEM  the same certificate as text, for hosts where a file is awkward (a Render environment variable)
+ *   DB_SSL=1       encrypt without a certificate (not verified)
+ *   DB_SSL_VERIFY=0  with a certificate: encrypt but skip the check that the certificate matches the host name
+ * With none of these set the connection is plain, as it is for XAMPP and for the database built into the container.
+ */
+function ffms_db_ssl_options(): array {
+    if (!defined('PDO::MYSQL_ATTR_SSL_CA')) return [];
+    $ca = trim((string)getenv('DB_SSL_CA'));
+    $pem = trim(str_replace('\\n', "\n", (string)getenv('DB_SSL_CA_PEM')));       // tolerate a pasted "\n" for line breaks
+    if ($ca === '' && $pem !== '') {
+        $ca = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'ffms-db-ca-' . substr(sha1($pem), 0, 12) . '.pem';
+        if (!is_file($ca)) { @file_put_contents($ca, $pem . "\n"); @chmod($ca, 0600); }
+    }
+    $on = in_array(strtolower((string)getenv('DB_SSL')), ['1', 'true', 'yes', 'on', 'required'], true);
+    if ($ca === '' && !$on) return [];
+    if ($ca !== '') {
+        $verify = !in_array(strtolower((string)getenv('DB_SSL_VERIFY')), ['0', 'false', 'no', 'off'], true);
+        return [PDO::MYSQL_ATTR_SSL_CA => $ca, PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT => $verify];
+    }
+    // No certificate: encrypted but unverified. Pointing the client at a certificate FOLDER is what switches TLS on.
+    return [PDO::MYSQL_ATTR_SSL_CAPATH => sys_get_temp_dir(), PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT => false];
+}
+
 // Region FFMS is deployed in. A farm whose GPS position falls outside it is almost certainly a data-entry
 // error (swapped sign, typo), so weather advice is paused for it instead of guessing. Set EXPECTED_REGION=none to disable.
 define('EXPECTED_REGION_NAME', getenv('EXPECTED_REGION_NAME') ?: 'Zambia');
