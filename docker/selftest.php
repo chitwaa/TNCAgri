@@ -212,6 +212,79 @@ foreach (['/weather/current?farm_id=4', '/weather/forecast?farm_id=4'] as $wp) {
     else say(sprintf('weather %s: %d ms, %s', $wp, $wr['ms'], isset(data($wr)['temperature']) || isset(data($wr)['temp']) || isset(data($wr)['current']) || isset(data($wr)['days']) || isset(data($wr)['forecast']) ? 'live data' : 'answered (' . substr(json_encode(data($wr)), 0, 70) . ')'));
 }
 
+// ── 4b. the flows a demo leans on ───────────────────────────────────────────
+// weather: is the live service reachable from this container, and what is in the cache?
+$wx = http('GET', 'https://api.open-meteo.com/v1/forecast?latitude=-15.4&longitude=28.3&current_weather=true', null, null, 20); $checks++;
+if ($wx['code'] === 200 && isset($wx['json']['current_weather'])) say(sprintf('weather: Open-Meteo reachable from the container (%d ms, %s C)', $wx['ms'], $wx['json']['current_weather']['temperature'] ?? '?'));
+else fail('weather: Open-Meteo not reachable from the container: HTTP ' . $wx['code'] . ' ' . $wx['err']);
+try {
+    $c = $db->query('SELECT farm_id, fetched_at, retry_after, LENGTH(payload) AS bytes FROM weather_cache')->fetchAll(PDO::FETCH_ASSOC);
+    say('weather cache after the reads: ' . ($c ? implode('; ', array_map(fn($r) => 'farm ' . $r['farm_id'] . ' ' . $r['bytes'] . ' bytes' . ($r['retry_after'] ? ' BACKING OFF' : ' ok'), $c)) : 'EMPTY (nothing was fetched live)'));
+    foreach ($c as $r) if ($r['retry_after']) fail('weather cache for farm ' . $r['farm_id'] . ' is backing off (live fetch failed)');
+} catch (Throwable $e) { warn('weather cache not readable: ' . $e->getMessage()); }
+
+// sign out must really end the session
+$lo = api('POST', '/users', $admin, ['name' => 'Self Test Two', 'email' => 'qa.selftest2@example.test', 'password' => 'SelfTest12345', 'role' => 'worker']); $checks++;
+$u2 = data($lo)['id'] ?? null;
+if ($u2) {
+    $lg = api('POST', '/auth/login', null, ['email' => 'qa.selftest2@example.test', 'password' => 'SelfTest12345']); $t2 = data($lg)['token'] ?? null; $checks++;
+    if ($t2) {
+        $before = api('GET', '/auth/permissions', $t2)['code'];
+        api('POST', '/auth/logout', $t2);
+        $after = api('GET', '/auth/permissions', $t2)['code'];
+        if ($before === 200 && $after === 401) say('sign-out: the token works before logout and is refused (401) after it');
+        else fail("sign-out: token status before=$before after=$after (expected 200 then 401)");
+    } else fail('sign-out test could not sign in: ' . $lg['code'] . ' ' . errmsg($lg));
+    api('DELETE', '/users/' . $u2, $admin);
+}
+// forgot password must not crash without a mail server
+$fp = api('POST', '/auth/forgot', null, ['email' => 'admin@ffms.local']); $checks++;
+if ($fp['code'] >= 500) fail('forgot password -> ' . $fp['code'] . ' ' . errmsg($fp)); else say('forgot password: answered ' . $fp['code'] . ' without a mail server');
+// sign-up request, approval with a farm, first sign-in
+$rq = api('POST', '/auth/register-request', null, ['name' => 'Self Test Req', 'email' => 'qa.selftest3@example.test', 'phone' => '0977000111', 'farm_name' => 'Self Test Farm', 'role' => 'worker', 'password' => 'SelfTest12345']); $checks++;
+$rid = data($rq)['id'] ?? null;
+if ($rq['code'] !== 201) fail('sign-up request -> ' . $rq['code'] . ' ' . errmsg($rq));
+else {
+    if (!$rid) { $pend = data(api('GET', '/account-requests?status=pending', $admin)); foreach ((array)$pend as $x) if (($x['email'] ?? '') === 'qa.selftest3@example.test') $rid = $x['id']; }
+    $ap = api('POST', '/account-requests/' . $rid . '/approve', $admin, ['role' => 'worker', 'farm_ids' => [4]]); $checks++;
+    if ($ap['code'] !== 200) fail('approve request -> ' . $ap['code'] . ' ' . errmsg($ap));
+    else {
+        $l3 = api('POST', '/auth/login', null, ['email' => 'qa.selftest3@example.test', 'password' => 'SelfTest12345']); $checks++;
+        if (empty(data($l3)['token'])) fail('approved account cannot sign in: ' . $l3['code'] . ' ' . errmsg($l3)); else say('sign-up: request, approval with a farm and first sign-in all work');
+        $nu = $db->prepare('SELECT id FROM users WHERE email = ?'); $nu->execute(['qa.selftest3@example.test']); $nid = $nu->fetchColumn();
+        if ($nid) api('DELETE', '/users/' . $nid, $admin);
+    }
+}
+// Sprout: ask for an action, get a confirm card, confirm it
+$sp = api('POST', '/assistant/chat', $admin, ['message' => 'Record a fuel expense of K75 at Shantumbu Farm for today.']); $checks++;
+$acts = data($sp)['actions'] ?? [];
+if ($sp['code'] !== 200) fail('Sprout action request -> ' . $sp['code'] . ' ' . errmsg($sp));
+elseif (!$acts) warn('Sprout did not prepare an action for the expense request (it answered: ' . substr((string)(data($sp)['reply'] ?? ''), 0, 90) . ')');
+else {
+    $aid = $acts[0]['id'] ?? null; $before = (int)$db->query('SELECT COUNT(*) FROM finance_transactions')->fetchColumn();
+    $cf = $aid ? api('POST', '/assistant/actions/' . $aid . '/confirm', $admin) : ['code' => 0, 'json' => null, 'raw' => '']; $checks++;
+    $after = (int)$db->query('SELECT COUNT(*) FROM finance_transactions')->fetchColumn();
+    if ($cf['code'] === 200 && $after === $before + 1) say('Sprout: prepared an action, the confirm card worked and the expense was saved');
+    elseif ($cf['code'] === 200) warn('Sprout: confirm answered 200 but the finance row count went ' . $before . ' -> ' . $after);
+    else fail('Sprout confirm -> ' . $cf['code'] . ' ' . errmsg($cf));
+}
+// notifications: mark one read, then all
+$nl = data(api('GET', '/notifications', $admin)); $checks++;
+$first = is_array($nl) ? ($nl['items'][0]['id'] ?? ($nl[0]['id'] ?? null)) : null;
+if ($first) { $mr = api('PUT', '/notifications/' . $first . '/read', $admin); $checks++; if ($mr['code'] >= 400) fail('mark notification read -> ' . $mr['code'] . ' ' . errmsg($mr)); }
+$ma = api('POST', '/notifications/mark-all-read', $admin); $checks++; if ($ma['code'] >= 400) fail('mark all read -> ' . $ma['code'] . ' ' . errmsg($ma));
+// a burst like opening the dashboard (8 parallel reads) and how much memory the container is using
+$burst = multiGet(array_fill(0, 8, '/dashboard'), $admin); $worst = 0; $badBurst = 0;
+foreach ($burst as $r) { $worst = max($worst, $r['ms']); if ($r['code'] !== 200) $badBurst++; }
+$checks++; if ($badBurst) fail("burst of 8 dashboard reads: $badBurst failed"); else say("burst: 8 parallel dashboard reads all ok, slowest $worst ms");
+$cg = '/sys/fs/cgroup/';
+$memCur = @trim((string)file_get_contents($cg . 'memory.current')); $memMax = @trim((string)file_get_contents($cg . 'memory.max')); $memPeak = @trim((string)file_get_contents($cg . 'memory.peak'));
+$oom = (string)@file_get_contents($cg . 'memory.events'); preg_match('/oom_kill\s+(\d+)/', $oom, $om);
+if ($memCur !== '') {
+    say(sprintf('memory: now %d MB, peak %s MB, limit %s MB, oom kills %s', $memCur / 1048576, $memPeak !== '' ? (int)($memPeak / 1048576) : '?', is_numeric($memMax) ? (int)($memMax / 1048576) : $memMax, $om[1] ?? '?'));
+    if (($om[1] ?? '0') !== '0') fail('the container has been killed for running out of memory (' . $om[1] . ' times)');
+}
+
 // ── 5. public pages ──────────────────────────────────────────────────────────
 $pages = ['login', 'register', 'forgot', 'dashboard', 'farms', 'crops', 'livestock', 'feeding', 'health', 'inventory', 'warehouses', 'harvest', 'postharvest', 'irrigation', 'labour', 'equipment',
           'machinery', 'performance', 'finance', 'budgets', 'invoices', 'quotations', 'contracts', 'sales', 'suppliers', 'reports', 'audit', 'users', 'advisor', 'agronomy', 'planning', 'weather',
