@@ -36,7 +36,16 @@ if (!$jwtSecret) {
     }
     if (!$jwtSecret || strlen($jwtSecret) < 32) {
         $jwtSecret = bin2hex(random_bytes(32));
-        @file_put_contents($secretFile, $jwtSecret, LOCK_EX);
+        if (@file_put_contents($secretFile, $jwtSecret, LOCK_EX) === false) {
+            // Cannot be saved (read-only install directory, e.g. a container). A fresh random secret on every request
+            // would make every token fail on the next request, so use a stable one derived from the database password.
+            $dbSecret = getenv('DB_PASS');
+            if ($dbSecret !== false && $dbSecret !== '') {
+                $jwtSecret = hash('sha256', 'ffms-jwt|' . $dbSecret);
+            } else {
+                error_log('FFMS: JWT_SECRET is not set and api/.jwt_secret cannot be written; sign-ins will not survive between requests.');
+            }
+        }
     }
 }
 define('JWT_SECRET', $jwtSecret);

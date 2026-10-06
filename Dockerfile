@@ -36,6 +36,8 @@ RUN printf '<?php header("Location: /projects/ffms-frontend/login.php"); exit;\n
 # Writable upload dirs (Render's free filesystem is ephemeral: this only lasts until the next restart/deploy).
 RUN mkdir -p /var/www/html/projects/ffms-backend/api/uploads/photos \
     && chown -R www-data:www-data /var/www/html/projects/ffms-backend/api/uploads
+# The API folder must be writable by Apache so the sign-in secret fallback (api/.jwt_secret) can be saved.
+RUN chown www-data:www-data /var/www/html/projects/ffms-backend/api
 
 # Sprout (Gemini) and photo diagnosis can take 10-30 s.
 RUN printf 'max_execution_time=120\nmemory_limit=256M\npost_max_size=12M\nupload_max_filesize=10M\n' \

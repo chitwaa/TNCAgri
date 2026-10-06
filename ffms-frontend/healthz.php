@@ -24,6 +24,11 @@ if (isset($_GET['db']) || isset($_GET['log'])) {
 
 if (isset($_GET['log'])) {
     $hide = '/passw|secret|token|hash/i';
+    echo "\n--- settings (set / missing only) ---\n";
+    foreach (['JWT_SECRET', 'DEMO_PASSWORD', 'GEMINI_API_KEY', 'FORCE_HTTPS', 'TRUST_PROXY', 'DB_HOST'] as $k) {
+        echo str_pad($k, 15) . (getenv($k) !== false && getenv($k) !== '' ? 'set' : 'missing') . "\n";
+    }
+    echo 'api folder writable by the web server: ' . (is_writable(__DIR__ . '/../ffms-backend/api') ? 'yes' : 'NO') . "\n";
     echo "\n--- start-up log (last 60 lines) ---\n";
     $f = getenv('FFMS_BOOT_LOG') ?: '/tmp/ffms-boot.log';
     if (is_readable($f)) {

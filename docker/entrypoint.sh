@@ -113,6 +113,13 @@ bringup_db() {
     fi
 }
 
+# Sign-in tokens need one secret shared by every Apache worker. Render's Blueprint generates JWT_SECRET; a service
+# created by hand may not have it, and without it each request would invent its own secret and reject the last one's token.
+if [ -z "${JWT_SECRET:-}" ]; then
+    export JWT_SECRET="$(rand 32)"
+    log "JWT_SECRET is not set: generated one for this container (everyone is signed out when the container restarts)"
+fi
+
 if [ -z "${DB_HOST:-}" ]; then
     rm -f "$READY"
     DBPASS="$(rand 18)"
