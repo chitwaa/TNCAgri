@@ -25,6 +25,8 @@ RUN mkdir -p /opt/ffms \
     && rm -f /var/www/html/projects/ffms-backend/database/*.sql
 
 COPY docker/bringup.php /opt/ffms/bringup.php
+# QA self-test (inactive unless a docker/SELFTEST marker file is committed; the glob may match nothing)
+COPY docker/selftest.php docker/selftest_gets.json docker/selftest_flows.json docker/SELFTEST* /opt/ffms/
 COPY docker/entrypoint.sh /usr/local/bin/ffms-entrypoint.sh
 RUN chmod +x /usr/local/bin/ffms-entrypoint.sh
 

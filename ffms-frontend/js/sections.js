@@ -79,10 +79,27 @@
         }).then(function (parts) { return [].concat.apply([], parts); });
     }
 
-    function loadOptions(f, current) {
-        var sel = document.getElementById("sf_" + f.name);
-        if (!sel) return Promise.resolve();
+    /** The farm a record belongs to: its farm_id, or failing that its farm_name matched against the user's farms. */
+    function farmOf(r) {
+        if (r.farm_id != null && r.farm_id !== "") return String(r.farm_id);
+        if (r.farm_name) {
+            var m = (api.getFarms() || []).filter(function (x) { return x.name === r.farm_name; })[0];
+            if (m) return String(m.id);
+        }
+        return null;
+    }
+
+    /**
+     * Fill one dropdown. A dropdown fed from the server only offers records on the farm the form is for (its Farm
+     * field, else the record's own farm, else the farm picked in the farm switcher), so it never offers a feed item,
+     * contract or supplier from another farm that the server would then refuse.
+     */
+    function loadOptions(f, current, farmCtx, rowsFor) {
         function fill(list) {
+            // Look the dropdown up now, not when loading started: openForm() replaces the form with a clone straight
+            // after this is called, so a reference taken earlier points at a detached copy and the visible one stays empty.
+            var sel = document.getElementById("sf_" + f.name);
+            if (!sel) return;
             var empty = f.required ? "<option value=''>Select…</option>" : "<option value=''>" + esc(f.empty || "None") + "</option>";
             sel.innerHTML = empty + list.map(function (o) { return "<option value='" + esc(o[0]) + "'>" + esc(o[1]) + "</option>"; }).join("");
             if (current != null && current !== "") sel.value = String(current);
@@ -90,10 +107,13 @@
         }
         if (f.options) { fill(f.options); return Promise.resolve(); }
         if (f.source) {
-            return (f.source.endpoint === "@fields" ? allFields() : api.get(f.source.endpoint)).then(function (rows) {
-                var list = (rows || []).filter(f.source.filter || function () { return true; }).map(function (r) {
-                    return [r[f.source.value || "id"], typeof f.source.label === "function" ? f.source.label(r) : r[f.source.label || "name"]];
-                });
+            return rowsFor(f).then(function (rows) {
+                var farm = farmCtx ? String(farmCtx() || "") : "";
+                var list = (rows || []).filter(f.source.filter || function () { return true; })
+                    .filter(function (r) { if (!farm) return true; var fo = farmOf(r); return fo == null || fo === farm; })
+                    .map(function (r) {
+                        return [r[f.source.value || "id"], typeof f.source.label === "function" ? f.source.label(r) : r[f.source.label || "name"]];
+                    });
                 fill(list);
             }).catch(function () { fill([]); });
         }
@@ -124,14 +144,56 @@
         save.textContent = o.submitLabel || "Save"; save.disabled = false;
         m.querySelector("#secAgain").hidden = !o.another;
 
-        var loads = o.fields.filter(function (f) { return f.type === "select"; }).map(function (f) { return loadOptions(f, vals[f.name]); });
-        o.fields.forEach(function (f) {
-            if (f.type !== "select" && vals[f.name] == null && f.default != null) document.getElementById("sf_" + f.name).value = typeof f.default === "function" ? f.default() : f.default;
-        });
-
         var form = m.querySelector("#secForm");
         var fresh = form.cloneNode(true);       // drop the previous submit handler
         form.parentNode.replaceChild(fresh, form);
+
+        // Fill the dropdowns and defaults AFTER the clone. Cloning does not keep a dropdown's selected option, so
+        // anything chosen before it (a record's current value, the default farm) was lost, and saving an edit
+        // could blank those fields.
+        var rowCache = {}, rowData = {};
+        function rowsFor(f) {
+            var ep = f.source.endpoint;
+            if (!rowCache[ep]) rowCache[ep] = (ep === "@fields" ? allFields() : api.get(ep)).then(function (rows) { rowData[ep] = rows || []; return rowData[ep]; });
+            return rowCache[ep];
+        }
+        var sourced = o.fields.filter(function (f) { return f.type === "select" && f.source; });
+        /** The farm this form is for, or "" when it is not known yet. */
+        function explicitFarm() {
+            var fs = document.getElementById("sf_farm_id"), mine = api.getFarms() || [];
+            return (fs && fs.value) || vals.farm_id || api.getFarmId() || (mine.length === 1 ? mine[0].id : "");
+        }
+        function farmCtx() {
+            var known = explicitFarm();
+            if (known) return known;
+            // No farm field and no farm picked in the switcher: take the farm from a record already chosen in another dropdown
+            for (var i = 0; i < sourced.length; i++) {
+                var el = document.getElementById("sf_" + sourced[i].name), rows = rowData[sourced[i].source.endpoint];
+                if (!el || !el.value || !rows) continue;
+                var key = sourced[i].source.value || "id";
+                var row = rows.filter(function (r) { return String(r[key]) === el.value; })[0];
+                var fo = row && farmOf(row);
+                if (fo) return fo;
+            }
+            return "";
+        }
+        function refilter(except) {
+            sourced.forEach(function (f) {
+                if (f.name === except) return;
+                var el = document.getElementById("sf_" + f.name);
+                loadOptions(f, el ? el.value : null, farmCtx, rowsFor);
+            });
+        }
+        var loads = o.fields.filter(function (f) { return f.type === "select"; }).map(function (f) { return loadOptions(f, vals[f.name], farmCtx, rowsFor); });
+        var farmSel = fresh.querySelector("#sf_farm_id");
+        if (farmSel) farmSel.addEventListener("change", function () { refilter(null); });      // another farm: offer only its records
+        sourced.forEach(function (f) {
+            var el = fresh.querySelector("#sf_" + f.name);
+            if (el && !explicitFarm()) el.addEventListener("change", function () { refilter(f.name); });   // first pick sets the farm
+        });
+        o.fields.forEach(function (f) {
+            if (f.type !== "select" && vals[f.name] == null && f.default != null) document.getElementById("sf_" + f.name).value = typeof f.default === "function" ? f.default() : f.default;
+        });
         fresh.querySelector("#secCancel").addEventListener("click", m.close);
         fresh.addEventListener("submit", function (e) {
             e.preventDefault();

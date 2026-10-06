@@ -1,0 +1,488 @@
+[
+ {
+  "path": "/crops",
+  "body": {
+   "field_id": 6,
+   "crop_name": "QA cropName",
+   "variety": "QA cropVariety",
+   "status": "planned",
+   "planting_date": "2026-10-06",
+   "expected_harvest_date": "2026-10-06",
+   "planting_density": "QA e.g. 25000 plants/ha",
+   "area_ha": "1",
+   "yield_kg": "1"
+  }
+ },
+ {
+  "path": "/feed-logs",
+  "body": {
+   "farm_id": 14,
+   "log_date": "2026-10-06",
+   "quantity": 1,
+   "feed_item_id": 261,
+   "animal_id": 495,
+   "species": "QA Or a group",
+   "notes": "QA Notes"
+  }
+ },
+ {
+  "path": "/livestock-production",
+  "body": {
+   "farm_id": 14,
+   "log_date": "2026-10-06",
+   "product": "milk",
+   "quantity": 1,
+   "unit": "litres",
+   "animal_id": 495,
+   "species": "QA Or a group",
+   "notes": "QA Notes"
+  }
+ },
+ {
+  "path": "/animal-treatments",
+  "body": {
+   "animal_id": 495,
+   "species": "QA Or the group treated",
+   "condition_name": "QA Condition *",
+   "symptoms": "QA Signs seen",
+   "treatment": "QA Treatment given *",
+   "dose": "QA Dose",
+   "route": "injection",
+   "start_date": "2026-10-06",
+   "end_date": "2026-10-06",
+   "withdrawal_days": 0,
+   "medicine_item_id": 266,
+   "quantity_used": 1,
+   "vet_name": "QA Vet",
+   "outcome": "ongoing",
+   "follow_up_date": "2026-10-06",
+   "notes": "QA Notes"
+  }
+ },
+ {
+  "path": "/inventory",
+  "body": {
+   "farm_id": 4,
+   "item_name": "QA itemName",
+   "category": "seed",
+   "unit": "QA e.g. kg, litres, bags",
+   "quantity": 0,
+   "reorder_level": 0,
+   "expiry_date": "2026-10-06"
+  }
+ },
+ {
+  "path": "/warehouses",
+  "body": {
+   "farm_id": 4,
+   "name": "QA whName",
+   "capacity_kg": 1,
+   "type": "dry"
+  }
+ },
+ {
+  "path": "/harvests",
+  "body": {
+   "crop_id": 299,
+   "harvest_date": "2026-10-06",
+   "quantity_kg": 1,
+   "losses_kg": 0,
+   "grade": "QA e.g. Grade A",
+   "storage_location": "QA e.g. Warehouse A"
+  }
+ },
+ {
+  "path": "/postharvest-records",
+  "body": {
+   "harvest_id": 383,
+   "record_date": "2026-10-06",
+   "handling": "sorting",
+   "packaging": "QA Packaging",
+   "units": 1,
+   "unit_weight_kg": 1,
+   "notes": "QA Notes"
+  }
+ },
+ {
+  "path": "/quality-checks",
+  "body": {
+   "harvest_id": 383,
+   "check_date": "2026-10-06",
+   "grade_a_pct": 0,
+   "grade_b_pct": 0,
+   "grade_c_pct": 0,
+   "reject_pct": 0,
+   "moisture_pct": 1,
+   "brix": 1,
+   "avg_size_mm": 1,
+   "defects": "QA Defects seen",
+   "notes": "QA Notes"
+  }
+ },
+ {
+  "path": "/dispatches",
+  "body": {
+   "farm_id": 14,
+   "crop_name": "QA Crop / product",
+   "quantity_kg": 1,
+   "customer_id": 83,
+   "destination_id": 70,
+   "contract_id": 64,
+   "warehouse_id": 27,
+   "dispatch_date": "2026-10-06",
+   "status": "pending",
+   "vehicle": "QA Vehicle",
+   "driver": "QA Driver",
+   "notes": "QA Notes"
+  }
+ },
+ {
+  "path": "/irrigation-systems",
+  "body": {
+   "field_id": 6,
+   "type": "drip",
+   "water_source": "QA e.g. Borehole, Dam",
+   "status": "active"
+  }
+ },
+ {
+  "path": "/irrigation-schedules",
+  "body": {
+   "system_id": 25,
+   "scheduled_date": "2026-10-06",
+   "duration_minutes": 1,
+   "water_used_liters": 1,
+   "cost": 1
+  }
+ },
+ {
+  "path": "/employees",
+  "body": {
+   "farm_id": 4,
+   "name": "QA empName",
+   "role": "QA e.g. Field Assistant",
+   "phone": "0977000111",
+   "wage_rate": "1",
+   "wage_type": "monthly",
+   "user_id": 83
+  },
+  "children": [
+   {
+    "path": "/employees/@id/tasks",
+    "body": {
+     "date": "2026-10-06",
+     "description": "QA e.g. Weed field 2, spray block"
+    }
+   }
+  ]
+ },
+ {
+  "path": "/labour/payroll/post",
+  "body": {
+   "month": "2026-10",
+   "farm_id": 4
+  }
+ },
+ {
+  "path": "/equipment",
+  "body": {
+   "farm_id": 4,
+   "name": "QA eqName",
+   "type": "QA e.g. Tractor, Plough",
+   "fuel_type": "Diesel",
+   "purchase_date": "2026-10-06"
+  }
+ },
+ {
+  "path": "/equipment-faults",
+  "body": {
+   "equipment_id": 77,
+   "severity": "medium",
+   "reported_date": "2026-10-06",
+   "description": "QA note"
+  }
+ },
+ {
+  "path": "/pump-readings",
+  "body": {
+   "equipment_id": 77,
+   "reading_date": "2026-10-06",
+   "flow_lpm": 1,
+   "pressure_bar": 1,
+   "hours_run": 1,
+   "notes": "QA Notes"
+  }
+ },
+ {
+  "path": "/equipment-assets",
+  "body": {
+   "equipment_id": 77,
+   "purchase_cost": 1,
+   "salvage_value": 0,
+   "useful_life_years": 10
+  }
+ },
+ {
+  "path": "/employee-reviews",
+  "body": {
+   "employee_id": 267,
+   "period_label": "QA Period *",
+   "review_date": "2026-10-06",
+   "rating": 5,
+   "notes": "QA note"
+  }
+ },
+ {
+  "path": "/finance/transactions",
+  "body": {
+   "farm_id": 4,
+   "type": "income",
+   "category": "QA e.g. crop_sales, labour, fuel",
+   "cost_type": null,
+   "amount": 1,
+   "date": "2026-10-06",
+   "currency": "ZMW",
+   "description": "QA txDesc"
+  }
+ },
+ {
+  "path": "/budgets",
+  "body": {
+   "farm_id": 14,
+   "name": "QA Name *",
+   "type": "expense",
+   "category": "QA Category",
+   "period_start": "2026-10-06",
+   "period_end": "2026-10-06",
+   "amount": 1,
+   "notes": "QA note"
+  }
+ },
+ {
+  "path": "/loans",
+  "body": {
+   "farm_id": 14,
+   "lender": "QA Lender *",
+   "purpose": "QA Purpose",
+   "principal": 1,
+   "interest_rate_pct": 0,
+   "term_months": 12,
+   "start_date": "2026-10-06"
+  }
+ },
+ {
+  "path": "/quotations",
+  "body": {
+   "farm_id": 14,
+   "supplier_id": 52,
+   "item_description": "QA Item *",
+   "quantity": 1,
+   "unit_price": 0,
+   "valid_until": "2026-10-06",
+   "status": "received",
+   "notes": "QA note"
+  }
+ },
+ {
+  "path": "/contracts",
+  "body": {
+   "farm_id": 14,
+   "title": "QA Title *",
+   "contract_type": "buyer",
+   "status": "active",
+   "customer_id": 83,
+   "supplier_id": 52,
+   "crop_name": "QA Crop / product",
+   "quantity_kg": 1,
+   "price_per_kg": 1,
+   "start_date": "2026-10-06",
+   "end_date": "2026-10-06",
+   "terms": "QA note"
+  }
+ },
+ {
+  "path": "/market-destinations",
+  "body": {
+   "farm_id": 14,
+   "name": "QA Name *",
+   "type": "local_market",
+   "location": "QA Location",
+   "distance_km": 1,
+   "transport_cost_per_kg": 1,
+   "notes": "QA note"
+  }
+ },
+ {
+  "path": "/market-prices",
+  "body": {
+   "farm_id": 14,
+   "crop_name": "QA Crop *",
+   "price_per_kg": 1,
+   "destination_id": 70,
+   "price_date": "2026-10-06",
+   "source": "QA Source"
+  }
+ },
+ {
+  "path": "/sales-orders",
+  "body": {
+   "customer_id": 73,
+   "order_date": "2026-10-06",
+   "quantity_kg": 1,
+   "unit_price": 1,
+   "status": "pending"
+  }
+ },
+ {
+  "path": "/customers",
+  "body": {
+   "name": "QA custName",
+   "phone": "0977000111",
+   "location": "QA custLocation",
+   "type": "individual"
+  }
+ },
+ {
+  "path": "/suppliers",
+  "body": {
+   "name": "QA suppName",
+   "phone": "0977000111",
+   "category": "QA e.g. Seed, Fertilizer",
+   "rating": 1
+  }
+ },
+ {
+  "path": "/purchase-orders",
+  "body": {
+   "supplier_id": 71,
+   "order_date": "2026-10-06",
+   "item_description": "QA poItem",
+   "quantity": 1,
+   "unit_cost": 1,
+   "status": "pending"
+  }
+ },
+ {
+  "path": "/scouting",
+  "body": {
+   "field_id": 6,
+   "crop_id": 101,
+   "scout_date": "2026-10-06",
+   "growth_stage": "QA Growth stage",
+   "sample_point": "QA Where in the field",
+   "category": "pest",
+   "finding": "QA What did you find? *",
+   "plants_checked": 20,
+   "plants_affected": 0,
+   "severity": 0,
+   "action": "monitor",
+   "notes": "QA Notes"
+  }
+ },
+ {
+  "path": "/seed-lots",
+  "body": {
+   "farm_id": 14,
+   "crop_name": "QA Crop *",
+   "variety": "QA Variety",
+   "lot_number": "QA Lot number",
+   "supplier_id": 52,
+   "quantity": 1,
+   "unit": "kg",
+   "germination_pct": 1,
+   "germination_test_date": "2026-10-06",
+   "purchase_date": "2026-10-06",
+   "expiry_date": "2026-10-06",
+   "treatment": "QA Seed treatment",
+   "notes": "QA Notes"
+  }
+ },
+ {
+  "path": "/soil-tests",
+  "body": {
+   "field_id": 6,
+   "test_date": "2026-10-06",
+   "ph": 1,
+   "organic_matter_pct": 1,
+   "nitrogen_mgkg": 1,
+   "phosphorus_mgkg": 1,
+   "potassium_mgkg": 1,
+   "notes": "QA Notes"
+  }
+ },
+ {
+  "path": "/crop-measurements",
+  "body": {
+   "crop_id": 108,
+   "measure_date": "2026-10-06",
+   "height_cm": 1,
+   "leaf_count": 1,
+   "canopy_pct": 1,
+   "notes": "QA Notes"
+  }
+ },
+ {
+  "path": "/reminders",
+  "body": {
+   "farm_id": 14,
+   "title": "QA What needs doing? *",
+   "type": "other",
+   "due_date": "2026-10-06",
+   "crop_id": 108,
+   "field_id": 57,
+   "repeat_days": 1
+  }
+ },
+ {
+  "path": "/land-use-plans",
+  "body": {
+   "field_id": 6,
+   "season": "QA Season *",
+   "planned_use": "crop",
+   "planned_crop": "QA Crop (if any)",
+   "area_ha": 1,
+   "status": "planned",
+   "notes": "QA note"
+  }
+ },
+ {
+  "path": "/weather-logs",
+  "body": {
+   "farm_id": 4,
+   "date": "2026-10-06",
+   "rainfall_mm": 1,
+   "temp_c": 1,
+   "humidity_pct": 1
+  }
+ },
+ {
+  "path": "/pest-disease-reports",
+  "body": {
+   "type": "pest",
+   "name": "QA Start typing, e.g. Fall armywo",
+   "severity": "medium",
+   "date": "2026-10-06",
+   "control_measure": "QA Anything else worth rememberin",
+   "treatment_type": "manual",
+   "treatment_details": "QA Product name, dosage, how it w",
+   "treatment_date": "2026-10-06",
+   "treatment_cost": 1,
+   "outcome": "effective",
+   "followup_date": "2026-10-06",
+   "resolved": 0,
+   "record_expense": true,
+   "field_id": 6,
+   "animal_id": 495
+  }
+ },
+ {
+  "path": "/farms",
+  "body": {
+   "name": "QA farmName",
+   "location": "QA farmLocation",
+   "latitude": "1",
+   "longitude": "1",
+   "boundary": null
+  }
+ }
+]

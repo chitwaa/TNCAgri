@@ -527,13 +527,25 @@ try {
     error_log('FFMS route error: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
     header('Content-Type: application/json');
     if ($e instanceof PDOException && (string)$e->getCode() === '23000') {
-        // Integrity violation (bad foreign key, duplicate key) is a client error, not a crash
+        // Integrity violation (bad foreign key, duplicate key) is a client error, not a crash. Say which kind it was.
+        $driverCode = (int)($e->errorInfo[1] ?? 0);
+        $detail = (string)($e->errorInfo[2] ?? '');
+        if ($driverCode === 1062) {
+            $key = preg_match("/for key '([^']+)'/", $detail, $km) ? preg_replace('/^(uq|uniq|unique|ux|idx)_/i', '', preg_replace('/^.*\./', '', $km[1])) : '';
+            $message = 'That already exists: another record has the same value' . ($key !== '' ? ' (' . str_replace('_', ' ', $key) . ')' : '') . '. Change it or open the existing record.';
+        } elseif ($driverCode === 1451) {
+            $message = 'This record is still used by other records (for example orders, invoices or logs), so it cannot be deleted. Remove or reassign those first.';
+        } elseif ($driverCode === 1452) {
+            $message = 'One of the selected items no longer exists or belongs to a different farm. Reload the page and choose again.';
+        } else {
+            $message = 'The request refers to a record that does not exist, or duplicates an existing one.';
+        }
         http_response_code(400);
         echo json_encode([
             'success' => false,
             'error' => [
                 'code' => 'INVALID_REFERENCE',
-                'message' => 'The request refers to a record that does not exist, or duplicates an existing one.'
+                'message' => $message
             ]
         ]);
     } else {

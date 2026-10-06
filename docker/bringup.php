@@ -70,6 +70,36 @@ function sql_statements(string $sql): Generator {
     $s = trim($buf); if ($s !== '') yield $s;
 }
 
+/** Load the structure and the demo seed (also used to reset the data after the optional self-test). */
+function load_demo(PDO $pdo, string $seedDir, int $beat): void {
+    $pdo->exec("SET NAMES utf8mb4");
+    $pdo->exec("SET SESSION sql_mode='STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'");
+    $pdo->exec('SET FOREIGN_KEY_CHECKS=0');
+    foreach (['deploy_all.sql', 'demo_seed.sql'] as $file) {
+        $path = rtrim($seedDir, '/\\') . '/' . $file;
+        $sql = @file_get_contents($path);
+        if ($sql === false) { oops("Cannot read $path"); exit(1); }
+        if (substr($sql, 0, 3) === "\xEF\xBB\xBF") $sql = substr($sql, 3);
+        out("loading $file");
+        $n = 0; $lastBeat = time();
+        foreach (sql_statements($sql) as $stmt) {
+            try { $pdo->exec($stmt); }
+            catch (Throwable $e) {
+                oops("Failed in $file at statement " . ($n + 1) . ': ' . substr(preg_replace('/\s+/', ' ', $stmt), 0, 160) . ' -> ' . $e->getMessage());
+                exit(1);
+            }
+            $n++;
+            if (time() - $lastBeat >= $beat) {
+                $lastBeat = time();
+                $tables = (int)$pdo->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()")->fetchColumn();
+                out("  ...still loading $file: $n statements done, $tables tables so far");
+            }
+        }
+        out("loaded $file ($n statements)");
+    }
+    $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
+}
+
 // 1. Wait until the account the server created for itself can run a query.
 $start = time(); $try = 0; $pdo = null; $last = '';
 while (true) {
@@ -89,32 +119,7 @@ while (true) {
 out('MariaDB is accepting connections');
 
 // 2. Load the structure and the demo seed.
-$pdo->exec("SET NAMES utf8mb4");
-$pdo->exec("SET SESSION sql_mode='STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'");
-$pdo->exec('SET FOREIGN_KEY_CHECKS=0');
-foreach (['deploy_all.sql', 'demo_seed.sql'] as $file) {
-    $path = rtrim($seedDir, '/\\') . '/' . $file;
-    $sql = @file_get_contents($path);
-    if ($sql === false) { oops("Cannot read $path"); exit(1); }
-    if (substr($sql, 0, 3) === "\xEF\xBB\xBF") $sql = substr($sql, 3);
-    out("loading $file");
-    $n = 0; $lastBeat = time();
-    foreach (sql_statements($sql) as $stmt) {
-        try { $pdo->exec($stmt); }
-        catch (Throwable $e) {
-            oops("Failed in $file at statement " . ($n + 1) . ': ' . substr(preg_replace('/\s+/', ' ', $stmt), 0, 160) . ' -> ' . $e->getMessage());
-            exit(1);
-        }
-        $n++;
-        if (time() - $lastBeat >= $beat) {
-            $lastBeat = time();
-            $tables = (int)$pdo->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()")->fetchColumn();
-            out("  ...still loading $file: $n statements done, $tables tables so far");
-        }
-    }
-    out("loaded $file ($n statements)");
-}
-$pdo->exec('SET FOREIGN_KEY_CHECKS=1');
+load_demo($pdo, $seedDir, $beat);
 
 // 3. Every demo account signs in with DEMO_PASSWORD (the seed holds no real hashes).
 $pw = (string)getenv('DEMO_PASSWORD');
@@ -124,7 +129,18 @@ if (strlen($pw) < 8 || !preg_match('/\d/', $pw)) {
     out("Demo password for every demo account (valid until the next restart): $pw");
 }
 out('setting the demo password');
-$pdo->prepare('UPDATE users SET password_hash = ?')->execute([password_hash($pw, PASSWORD_BCRYPT)]);
+$setPassword = function () use ($pdo, $pw) { $pdo->prepare('UPDATE users SET password_hash = ?')->execute([password_hash($pw, PASSWORD_BCRYPT)]); };
+$setPassword();
+
+// QA only: when /opt/ffms/SELFTEST exists, exercise the hosted stack end to end, then reload the data so nothing it created survives.
+$qaDir = rtrim($seedDir, '/\\');
+if (is_file($qaDir . '/SELFTEST') && is_file($qaDir . '/selftest.php')) {
+    out('self-test: running (the demo data is reloaded when it finishes)');
+    $code = 0; passthru(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($qaDir . '/selftest.php'), $code);
+    out("self-test finished with status $code; reloading the demo data");
+    load_demo($pdo, $seedDir, $beat);
+    $setPassword();
+}
 
 @touch($ready);
 out('Demo database ready: ' . (int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn() . ' accounts, '

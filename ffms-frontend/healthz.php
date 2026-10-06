@@ -47,3 +47,16 @@ if (isset($_GET['log'])) {
         echo $m[1] . ' ' . $m[4] . ' ' . $m[3] . ' ' . (preg_match($hide, $cmd) ? '[hidden]' : substr($cmd, 0, 170)) . "\n";
     }
 }
+
+if (isset($_GET['selftest'])) {
+    // Result of the QA self-test that the container runs at start-up when it is switched on (see docker/selftest.php).
+    echo "
+--- self-test report ---
+";
+    $f = '/tmp/ffms-selftest.txt';
+    if (is_readable($f)) echo implode("
+", array_slice(file($f, FILE_IGNORE_NEW_LINES) ?: [], 0, 300)) . "
+";
+    else echo "(no report: the self-test is off, or it has not finished yet)
+";
+}
