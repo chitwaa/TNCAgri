@@ -10,7 +10,7 @@
     var instances = {};
     var FONT = '"Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
     var PALETTE = [
-        "#c65a1e", "#71833b", "#e08a3c", "#8f3b17", "#c9891b",
+        "#c65a1e", "#3d6f55", "#e08a3c", "#8f3b17", "#c9891b",
         "#657a35", "#d9534f", "#88462a", "#f4b47e", "#4f6126",
         "#a8431a", "#b89b7a"
     ];

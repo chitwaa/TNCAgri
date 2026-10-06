@@ -98,6 +98,7 @@ class Scope {
         'seedlot'   => "SELECT farm_id FROM seed_lots WHERE id = ?",
         'invoice'   => "SELECT farm_id FROM invoices WHERE id = ?",
         'loan'      => "SELECT farm_id FROM loans WHERE id = ?",
+        'photo'     => "SELECT farm_id FROM photos WHERE id = ?",
         'destination' => "SELECT farm_id FROM market_destinations WHERE id = ?",
         'contract'  => "SELECT farm_id FROM contracts WHERE id = ?",
         'pest'      => "SELECT COALESCE(f.farm_id, a.farm_id) FROM pest_disease_reports p LEFT JOIN fields f ON p.field_id = f.id LEFT JOIN animals a ON p.animal_id = a.id WHERE p.id = ?",

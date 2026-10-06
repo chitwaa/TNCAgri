@@ -6,7 +6,8 @@
  * and belongs to one RBAC resource and action. Two independent gates decide what a person's assistant can do:
  *   1. the tool list offered to the model is filtered by the person's role, so it cannot even ask for what its role may not see;
  *   2. run() checks the role again before executing, and the controllers themselves enforce farm scope.
- * Tools never write anything. Results are trimmed and scrubbed (no contact details, no hashes) before they leave the server.
+ * The read tools never write anything. The propose_* tools (services/AssistantActions.php) only PREPARE a change: nothing is saved
+ * until the person taps Confirm. Results are trimmed and scrubbed (no contact details, no hashes) before they leave the server.
  */
 
 require_once __DIR__ . '/../controllers/BaseController.php';
@@ -14,6 +15,8 @@ foreach (['Dashboard', 'Crop', 'Weather', 'Inventory', 'Livestock', 'PestDisease
     require_once __DIR__ . "/../controllers/{$c}Controller.php";
 }
 require_once __DIR__ . '/../advisor_core/Advisor.php';
+require_once __DIR__ . '/AssistantActions.php';
+require_once __DIR__ . '/WhatIf.php';
 
 final class AssistantTools {
     /** Tests replace this to run stand-in controllers. */
@@ -38,7 +41,7 @@ final class AssistantTools {
     }
 
     /** Run a controller method and return what it would have sent. */
-    private static function call(string $class, string $method, array $get = [], array $args = []) {
+    public static function call(string $class, string $method, array $get = [], array $args = []) {
         $obj = self::make($class);
         $saved = $_GET; $_GET = array_filter($get, function ($v) { return $v !== null && $v !== ''; });
         try { $obj->$method(...$args); }
@@ -48,7 +51,7 @@ final class AssistantTools {
     }
     private static function extra(string $slug, array $get = []) { return self::call('ExtraController', 'dispatch', $get, [$slug, null, null, 'GET']); }
 
-    private static function farmId(array $u, ?string $name): ?int {
+    public static function farmId(array $u, ?string $name): ?int {
         if (!$name) return null;
         $rows = getDbConnection()->query('SELECT id, name FROM farms WHERE ' . Scope::sql($u, 'id'))->fetchAll();
         foreach ($rows as $r) if (stripos($r['name'], $name) !== false) return (int)$r['id'];
@@ -87,6 +90,11 @@ final class AssistantTools {
 
     /** name => [resource, action, description, params, money?, handler] */
     public static function all(): array {
+        return array_merge(self::readTools(), WhatIf::tool(), AssistantActions::tools());
+    }
+
+    /** The read-only tools. */
+    private static function readTools(): array {
         $farmP = ['farm' => ['type' => 'string', 'description' => 'Optional farm name (part of it is enough). Leave out for all of the user\'s farms.']];
         return [
             'farm_overview' => ['dashboard', 'view', 'A snapshot of the whole farm: land, active crops, livestock, stock alerts, pests, weather, coming harvests and (for finance roles) profit. Good first call for general questions.',
@@ -249,9 +257,10 @@ final class AssistantTools {
     }
 
     /** Gemini function declarations for the tools above. */
-    public static function declarations(array $u): array {
+    public static function declarations(array $u, bool $withActions = true): array {
         $decl = [];
         foreach (self::forUser($u) as $name => $t) {
+            if (!$withActions && strpos($name, 'propose_') === 0) continue;
             $params = $t[3];
             if (isset($params['properties']) && $params['properties'] instanceof stdClass) { $params = ['type' => 'object', 'properties' => new stdClass()]; }
             $decl[] = ['name' => $name, 'description' => $t[2], 'parameters' => $params];
@@ -280,7 +289,7 @@ final class AssistantTools {
                      'livestock_overview' => 'Livestock', 'animal_health' => 'Animal health', 'pests_and_scouting' => 'Pests and scouting', 'my_tasks' => 'Your tasks', 'team_tasks' => 'Team tasks',
                      'equipment_status' => 'Equipment', 'harvest_outlook' => 'Harvests', 'yield_vs_expected' => 'Yield history', 'harvest_forecast' => 'Harvest forecast', 'suggest_crops' => 'Crop fit analysis',
                      'mortality_report' => 'Mortality records', 'upcoming_calendar' => 'Calendar', 'market_prices' => 'Market prices', 'team_performance' => 'Team performance', 'finance_summary' => 'Finance',
-                     'money_position' => 'Invoices, loans and budgets', 'sales_orders' => 'Sales'];
+                     'money_position' => 'Invoices, loans and budgets', 'sales_orders' => 'Sales', 'what_if' => 'What-if scenario'];
         return $l[$name] ?? $name;
     }
 }

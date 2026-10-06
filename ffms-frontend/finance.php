@@ -3,7 +3,7 @@
 <div id="pageAlert" class="page-alert" style="display:none;"></div>
 
 <div class="summary-row">
-    <div class="summary-card" style="border-left-color:#71833b;"><div class="s-label">Total Income</div><div class="s-value" id="sumIncome">—</div></div>
+    <div class="summary-card" style="border-left-color:#3d6f55;"><div class="s-label">Total Income</div><div class="s-value" id="sumIncome">—</div></div>
     <div class="summary-card" style="border-left-color:#e57373;"><div class="s-label">Total Expenses</div><div class="s-value" id="sumExpense">—</div></div>
     <div class="summary-card"><div class="s-label">Net Profit</div><div class="s-value" id="sumProfit">—</div></div>
     <div class="summary-card"><div class="s-label">Profit Margin</div><div class="s-value" id="sumMargin">—</div></div>

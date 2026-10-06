@@ -10,8 +10,8 @@ require_once __DIR__ . '/../middleware.php';
 require_once __DIR__ . '/../scope.php';
 require_once __DIR__ . '/../services/MessageService.php';
 
-/** Thrown instead of answering over HTTP when a controller is run "internally" (by the AI assistant's tools). */
-class InternalResult extends Exception {
+/** Thrown instead of answering over HTTP when a controller is run "internally" (by the AI assistant). It is an Error, not an Exception, so a controller's own catch (Exception) around its transaction cannot swallow it and try to roll back a commit that already happened. */
+class InternalResult extends Error {
     public $data; public int $status; public ?string $errorCode = null;
     public function __construct($data, int $status = 200, ?string $errorCode = null, string $message = '') { parent::__construct($message); $this->data = $data; $this->status = $status; $this->errorCode = $errorCode; }
     public function isError(): bool { return $this->errorCode !== null; }
@@ -22,6 +22,8 @@ class BaseController {
     protected ?array $user = null;
     /** When true, results and errors are thrown as InternalResult instead of being echoed, so code can reuse a controller safely. */
     public bool $internal = false;
+    /** A request body supplied by code that runs a controller internally (the assistant's confirmed actions). */
+    public ?array $bodyOverride = null;
 
     public function __construct() {
         $this->db = getDbConnection();
@@ -66,6 +68,7 @@ class BaseController {
     }
 
     protected function getJsonBody(): array {
+        if ($this->bodyOverride !== null) return $this->bodyOverride;
         $raw = file_get_contents('php://input');
         if (empty($raw)) {
             return $_POST ?: [];

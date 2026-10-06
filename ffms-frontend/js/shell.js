@@ -186,7 +186,7 @@
         "livestock.php": "animals cattle goats chickens cows", "pests.php": "disease bug spray treatment", "weather.php": "rain forecast temperature",
         "harvest.php": "yield produce", "inventory.php": "stock seeds feed chemicals fertiliser", "equipment.php": "machines tractor maintenance",
         "labour.php": "staff workers payroll attendance tasks employees", "warehouses.php": "storage store", "sales.php": "customers orders sell",
-        "finance.php": "money profit expenses income cost budget", "suppliers.php": "purchase buy vendors", "reports.php": "export pdf csv",
+        "finance.php": "money profit expenses income cost budget", "whatif.php": "scenario simulate simulator what if price yield drought sensitivity break even profit", "suppliers.php": "purchase buy vendors", "reports.php": "export pdf csv",
         "users.php": "accounts roles approve access permissions", "audit.php": "log history activity"
     };
     var items = [], sel = 0, box = null, input = null, list = null;

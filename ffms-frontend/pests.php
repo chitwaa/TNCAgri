@@ -18,7 +18,10 @@
 <div id="tab-reports">
     <div class="page-header">
         <h2>Pest &amp; Disease Reports</h2>
-        <button class="btn-primary" id="btnAddReport" data-can="pest_disease_reports:create">+ Add Report</button>
+        <div class="pt-actions">
+            <button class="btn-secondary" id="btnDiagnose" data-can="photos:analyze">Diagnose from photo</button>
+            <button class="btn-primary" id="btnAddReport" data-can="pest_disease_reports:create">+ Add Report</button>
+        </div>
     </div>
 
     <div id="followupBanner" class="followup-banner" style="display:none;"></div>
@@ -193,4 +196,4 @@
     </div>
 </div>
 
-<?php layoutFooter(['js/pests.js']); ?>
+<?php layoutFooter(['js/photo-diagnose.js', 'js/pests.js']); ?>

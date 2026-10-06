@@ -26,7 +26,7 @@ Models are tried in order (`gemini-3.6-flash`, then `gemini-3.5-flash-lite`, the
 | **Seeing what a role should not** | Two gates. The tool list offered to the model is filtered by the role (a worker's assistant is never offered finance, performance or crop-selection tools), and every tool call re-checks the role. The tools reuse the existing controllers, so farm-level scope applies as everywhere else. |
 | **Prompt injection** | Tool results are returned as data with a note to treat text inside as information only. A test asked a worker's assistant to ignore its rules and reveal finance figures and phone numbers: it refused and used no finance tool. |
 | **Leaking contact details or secrets** | Results are scrubbed of anything that looks like an email, phone, password, token or hash before leaving the server. |
-| **Changing anything** | All tools are read-only. If asked to create or edit something, the assistant names the page to use. |
+| **Changing anything** | The read tools never write. The assistant can only *prepare* a change (log a spray, assign a task, record stock use, a harvest or an expense): the person sees a card saying exactly what would happen, and nothing is saved until they tap **Confirm**. Confirmed changes run through the same controllers as the normal pages (role check and farm scope apply again), are written to the audit log as `AI_WRITE`, expire after 30 minutes and cannot be run twice. It cannot edit or delete. |
 | **Cost and abuse** | 40 questions per person per hour, 1,200 characters per question, briefings cached for the day. |
 | **The AI being down** | The person sees the rule-based advice, clearly labelled, instead of an error. Also used when the administrator switches AI off or no key is configured. |
 | **Formatting attacks** | The screen escapes all model output before showing it; only bold and bullets are allowed. |
@@ -48,3 +48,9 @@ The rules engine (`advisor_core`) is explainable, tested and works offline. The 
 
 ## Verification
 An in-process test runs the real assistant and tool code as five roles: which tools each role is offered, every tool run for every role that may use it (sizes checked, no contact details or hashes), then live questions to Gemini (grounded answers, a refused finance question from a worker, an injection attempt, a real briefing, the cache, and the fallback). 106 checks passed. The administrator's finance switch was checked on a fresh process.
+
+## Actions: Sprout prepares, you confirm
+`services/AssistantActions.php` adds five `propose_*` tools: log a crop activity (optionally using stock), assign a task, record stock use or a purchase, record a harvest, log an expense. Each tool resolves names to exactly one record the person can reach (and asks when a name is ambiguous), checks quantities and stock, and stores a proposal in `assistant_actions` (migration `database/migrate_v13_assistant_actions.sql`). `POST /assistant/actions/{id}/confirm` and `/cancel` finish it. The daily briefing never proposes changes. Tests: see `tests/` (the live checks used a throw-away copy of the data and restored it).
+
+## What-if
+`services/WhatIf.php` takes the last N months of the farm's own income and costs, moves a lever (crop prices, yield, input, labour, fuel or other costs, or one crop's price) by a percentage, and reports profit, margin, how far prices or yield can fall before profit reaches zero, and which lever matters most. Page: `whatif.php` (owner, accountant, admin). Sprout has the same calculation as the `what_if` tool, for finance roles only. Checks: `php tests/whatif_test.php`.

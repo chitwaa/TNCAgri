@@ -39,9 +39,26 @@
         }).join("") + "</div>";
     }
 
+    /** A change Sprout has prepared: what would happen, with Confirm and Cancel. Nothing is saved until Confirm. */
+    function actionCard(a) {
+        var st = a.status || "pending";
+        var head = { pending: "Sprout has prepared this change", done: "Done", cancelled: "Cancelled", expired: "Expired", failed: "Could not be done" }[st] || st;
+        var lines = (a.lines || []).map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("");
+        var foot = st === "pending"
+            ? "<div class='ai-action-foot'><button type='button' class='btn-primary btn-sm' data-act='confirm'>Confirm</button>" +
+              "<button type='button' class='btn-secondary btn-sm' data-act='cancel'>Cancel</button><span class='ai-action-msg' role='status'></span></div>"
+            : (st === "done" && a.summary && a.summary.length ? "<div class='ai-action-foot'><span class='ai-action-msg'>" + a.summary.map(esc).join(" &middot; ") + "</span></div>"
+              : (st === "expired" ? "<div class='ai-action-foot'><span class='ai-action-msg'>Ask Sprout again if you still want this.</span></div>" : ""));
+        return "<div class='ai-action is-" + st + "' data-action-id='" + a.id + "'><div class='ai-action-head'>" + esc(head) + "</div>" +
+            "<div class='ai-action-title'>" + esc(a.title || "") + "</div><ul>" + lines + "</ul>" + foot + "</div>";
+    }
+    function actionsHtml(list) {
+        return list && list.length ? "<div class='ai-actions'>" + list.map(actionCard).join("") + "</div>" : "";
+    }
+
     function answerHtml(m) {
         return (m.fallback ? "<div class='ai-flag'>Sprout is unavailable right now &mdash; showing the rule-based advice</div>" : "") +
-            md(m.reply || m.content) + sourcesHtml(m.sources);
+            md(m.reply || m.content) + actionsHtml(m.actions) + sourcesHtml(m.sources);
     }
 
     /** Suggested questions this role can actually get an answer to; the server filters again. */
@@ -59,6 +76,19 @@
         ["What should I plant next, and where?", "crop_selection"],
         ["When is the best day to spray this week?", "advisor"]
     ];
+    /** Things Sprout can do, not just answer: shown on the welcome screen to the roles that may do them. */
+    var DO_IT = [
+        ["Log that we sprayed the tomatoes with Mancozeb today, 2 kg", "crop_activities|create"],
+        ["Ask Agnes to weed the home plot on Friday", "employee_tasks|create"],
+        ["We harvested 500 kg of onions today", "harvests|create"],
+        ["We paid K450 for fuel today", "finance_transactions|create"]
+    ];
+    function actionSuggestionsFor(limit) {
+        return DO_IT.filter(function (s) {
+            var parts = s[1].split("|");
+            return api.can(parts[0], parts[1] || "view");
+        }).map(function (s) { return s[0]; }).slice(0, limit || 3);
+    }
     function suggestionsFor(limit) {
         return SUGGESTIONS.filter(function (s) {
             if (s[1] === true) return true;
@@ -72,7 +102,7 @@
 
     global.FFMS.sprout = {
         name: "Sprout", md: md, sources: sourcesHtml, answer: answerHtml,
-        suggestions: suggestionsFor, greeting: greeting, firstName: firstName
+        suggestions: suggestionsFor, doIt: actionSuggestionsFor, actionCard: actionCard, greeting: greeting, firstName: firstName
     };
 
     // ── Sprout on the bottom bar ──────────────────────────────────────────────

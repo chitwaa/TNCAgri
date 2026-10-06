@@ -70,6 +70,7 @@ function ffmsNav(): array {
             ['quotations.php',    'Quotations',         'quotations',           'quote'],
             ['suppliers.php',     'Suppliers',          'suppliers',            'truck'],
             ['finance.php',       'Finance',            'finance_transactions', 'dollar'],
+            ['whatif.php',        'What-if',            'whatif',               'whatif'],
             ['budgets.php',       'Budgets &amp; Loans','budgets',              'wallet'],
         ],
         'Reports &amp; admin' => [
@@ -99,6 +100,7 @@ function ffmsPageDescriptions(): array {
         'warehouses.php'    => 'Storage locations and what is kept in them.',
         'sales.php'         => 'Orders and customers.',
         'finance.php'       => 'Income, expenses and profit.',
+        'whatif.php'        => 'Move a price, the yield or a cost and see what it does to profit, using the last twelve months of your own books.',
         'suppliers.php'     => 'Who you buy from, and purchase orders.',
         'reports.php'       => 'Generate and export reports.',
         'users.php'         => 'Accounts, approvals, roles and farm access.',
@@ -202,7 +204,7 @@ function ffmsFa(string $key, string $extra = ''): string {
         'pin'       => 'location-dot',   'chevdown'  => 'chevron-down',        'menu'      => 'bars',
         'moon'      => 'moon',           'sun'       => 'sun',                 'expand'    => 'expand',
         'user'      => 'user',           'leaf'      => 'leaf',               'power'     => 'power-off',
-        'chevup'    => 'chevron-up',
+        'chevup'    => 'chevron-up',    'whatif'    => 'sliders',
     ];
     if (!isset($names[$key])) return ffmsIcon($key);
     return '<i class="' . ($extra !== '' ? $extra . ' ' : '') . 'fa-solid fa-' . $names[$key] . '" aria-hidden="true"></i>';

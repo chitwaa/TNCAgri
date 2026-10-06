@@ -162,6 +162,10 @@ class RBAC {
             'advisor'       => ['view' => self::ANY, 'feedback' => self::ANY],
             // The AI assistant: anyone signed in may ask; what it can see is limited by the tools their role allows
             'assistant'     => ['view' => self::ANY, 'chat' => self::ANY, 'settings' => self::X],
+            // Photo diagnosis: those who can raise a pest report may send a photo; anyone with access to the farm may look at its photos
+            'photos'        => ['analyze' => self::OMAX, 'view' => self::ANY],
+            // What-if scenarios work on the farm's income and costs, so they follow the finance roles
+            'whatif'        => ['view' => self::OCX],
             'notifications' => ['list' => self::ANY, 'mark_read' => self::ANY, 'mark_all_read' => self::ANY],
             'reports'       => ['generate' => ['admin', 'farm_owner', 'manager', 'agronomist', 'accountant']],
         ];

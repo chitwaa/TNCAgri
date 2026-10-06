@@ -72,7 +72,8 @@
             "<div class='dwx-top'><span>" + esc(place) + "</span>" + FFMS.icon(c[1], 22) + "</div>" +
             "<div class='dwx-temp'>" + (temp != null ? num(temp, 0) + "°" : "--") + "</div>" +
             "<div class='dwx-cond'>" + c[2] + "</div>" +
-            "<div class='dwx-meta'><span>Humidity " + (hum != null ? num(hum, 0) + "%" : "--") + "</span><span>Rain " + num(rain) + " mm</span><span>" + p.fmtDate(w.date) + "</span></div>" +
+            "<div class='dwx-meta'><div><span>Humidity</span><strong>" + (hum != null ? num(hum, 0) + "%" : "--") + "</strong></div>" +
+            "<div><span>Rain</span><strong>" + num(rain) + " mm</strong></div><div><span>Logged</span><strong>" + p.fmtDate(w.date) + "</strong></div></div>" +
             "</" + tag + ">";
     }
 
@@ -97,7 +98,7 @@
         var zeros = months.map(function () { return 0; });
         if (c.monthly_revenue) {
             ch.bar("trendChart", months, [
-                ch.dataset("Income", c.monthly_revenue, "#71833b"),
+                ch.dataset("Income", c.monthly_revenue, "#3d6f55"),
                 ch.dataset("Expenses", c.monthly_expenses || zeros, "#c65a1e")
             ]);
         } else {

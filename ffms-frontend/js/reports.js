@@ -102,7 +102,7 @@
     function drawReportCharts(type, data) {
         var wrap = document.getElementById("reportCharts"), ch = FFMS.charts;
         if (!wrap || !ch) return;
-        var OLIVE = "#71833b", ORANGE = "#c65a1e";
+        var OLIVE = "#3d6f55", ORANGE = "#c65a1e";
         function legend(items) {
             document.getElementById("reportChartLegend").innerHTML = items.map(function (i) {
                 return "<span class='legend-item'><i style='background:" + i[1] + "'></i> " + i[0] + "</span>";

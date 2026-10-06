@@ -49,6 +49,9 @@
         var chips = S.suggestions(4).map(function (q) {
             return "<button type='button' class='ai-prompt' data-q='" + esc(q) + "'>" + esc(q) + FFMS.icon("chevron", 15) + "</button>";
         }).join("");
+        var doIt = S.doIt(3).map(function (q) {
+            return "<button type='button' class='ai-prompt is-action' data-q='" + esc(q) + "'>" + esc(q) + FFMS.icon("chevron", 15) + "</button>";
+        }).join("");
         var brief = p.can("advisor", "view")
             ? "<button type='button' class='ai-prompt is-lead' data-brief='1'>" + FFMS.icon("sun", 16) + "Today's briefing" + FFMS.icon("chevron", 15) + "</button>"
             : "";
@@ -58,6 +61,7 @@
                 "<h1>" + esc(S.greeting() + (name ? ", " + name : "")) + "</h1>" +
                 "<p>Ask me anything about your farm &mdash; crops, weather, stock, animals or your team. I answer from your own records.</p>" +
                 "<div class='ai-prompts'>" + brief + chips + "</div>" +
+                (doIt ? "<h2 class='ai-sub'>Or have Sprout do it &mdash; you confirm before anything is saved</h2><div class='ai-prompts'>" + doIt + "</div>" : "") +
             "</div>";
         started = false;
     }
@@ -88,6 +92,7 @@
             wait.className = "ai-msg ai-bot"; wait.innerHTML = S.answer(d);
             newBtn.hidden = false;
             loadHistory();
+            wait.scrollIntoView({ block: "nearest" });
         }).catch(function (err) {
             wait.className = "ai-msg ai-bot ai-error";
             wait.innerHTML = "<p>" + esc(err.message || "Something went wrong.") + "</p><button type='button' class='btn-secondary btn-sm' data-retry='" + esc(text) + "'>Try again</button>";
@@ -111,7 +116,25 @@
         }).then(function () { busy = false; sendBtn.disabled = false; scrollDown(); });
     }
 
+    // A change Sprout prepared: nothing is saved until Confirm. The server re-checks role and farm scope when it runs.
+    function decide(btn) {
+        var card = btn.closest(".ai-action"), kind = btn.getAttribute("data-act");
+        var msg = card.querySelector(".ai-action-msg"), btns = card.querySelectorAll("[data-act]");
+        btns.forEach(function (b) { b.disabled = true; });
+        api.post("/assistant/actions/" + card.getAttribute("data-action-id") + "/" + kind, {}).then(function (d) {
+            card.className = "ai-action is-" + d.status;
+            card.querySelector(".ai-action-head").textContent = d.status === "done" ? "Done" : "Cancelled";
+            card.querySelector(".ai-action-foot").innerHTML = "<span class='ai-action-msg'>" + (d.summary || []).map(esc).join(" &middot; ") + "</span>";
+            if (d.status === "done") p.showAlert("pageAlert", (d.summary || ["Done"]).join(" · "), "success");
+        }).catch(function (err) {
+            btns.forEach(function (b) { b.disabled = false; });
+            if (msg) { msg.textContent = err.message || "That could not be done."; msg.classList.add("is-error"); }
+        });
+    }
+
     thread.addEventListener("click", function (e) {
+        var act = e.target.closest("[data-act]");
+        if (act) { decide(act); return; }
         if (e.target.closest("[data-brief]")) { briefing(); return; }
         var q = e.target.closest("[data-q]"); if (q) { ask(q.getAttribute("data-q")); return; }
         var r = e.target.closest("[data-retry]"); if (r) { r.closest(".ai-msg").remove(); ask(r.getAttribute("data-retry")); }
