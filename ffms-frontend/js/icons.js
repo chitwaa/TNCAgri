@@ -37,6 +37,7 @@
         close:    "<path d='M18 6 6 18M6 6l12 12'/>",
         camera:   "<path d='M4 8h3l1.500-2.500h7L17 8h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z'/><circle cx='12' cy='13.500' r='3.500'/>",
         image:    "<rect x='3' y='4' width='18' height='16' rx='2'/><circle cx='9' cy='10' r='1.800'/><path d='m21 16-5-5-9 9'/>",
+        more:     "<circle cx='5' cy='12' r='1.700' fill='currentColor' stroke='none'/><circle cx='12' cy='12' r='1.700' fill='currentColor' stroke='none'/><circle cx='19' cy='12' r='1.700' fill='currentColor' stroke='none'/>",
         send:     "<path d='M21 3 10.500 13.500'/><path d='M21 3l-6.700 18-3.800-7.500L3 9.700z'/>",
         expand:   "<path d='M15 3h6v6'/><path d='M9 21H3v-6'/><path d='M21 3l-8 8'/><path d='M3 21l8-8'/>",
         history:  "<path d='M3 12a9 9 0 1 0 2.600-6.400'/><path d='M3 4v4h4'/><path d='M12 8v4.500l3 1.800'/>",
