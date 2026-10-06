@@ -17,6 +17,7 @@ RUNDIR="${MARIADB_RUNDIR:-/run/mysqld}"
 SEEDDIR="${FFMS_SEED_DIR:-/opt/ffms}"
 READY="${FFMS_READY_FILE:-/tmp/ffms-db-ready}"
 INITFILE="${FFMS_INIT_FILE:-/tmp/ffms-init.sql}"
+BOOTLOG="${FFMS_BOOT_LOG:-/tmp/ffms-boot.log}"
 DBPORT="${FFMS_DB_PORT:-3306}"
 
 rand() { head -c "$1" /dev/urandom | od -An -tx1 | tr -d ' \n'; }
@@ -78,7 +79,14 @@ start_db() {
             return 1
         fi
         tries=$((tries + 1))
-        [ $((tries % 10)) -eq 0 ] && log "  ...still waiting for MariaDB ($label): $(printf '%s' "$lasterr" | head -c 200)"
+        # Show the first few errors straight away, then every 10th, so a rejected login is visible within seconds.
+        if [ "$tries" -le 3 ] || [ $((tries % 10)) -eq 0 ]; then
+            log "  ...waiting for MariaDB ($label), try $tries: $(printf '%s' "$lasterr" | head -c 200)"
+        fi
+        # Is anything answering on the port at all? A MariaDB server sends a greeting that contains its version.
+        if [ "$tries" -eq 5 ]; then
+            log "  probe of 127.0.0.1:$DBPORT: $(timeout 5 bash -c "exec 3<>/dev/tcp/127.0.0.1/$DBPORT && head -c 70 <&3" 2>&1 | tr -c '[:print:]' '.')"
+        fi
         if [ "$tries" -gt 90 ]; then
             echo "[ffms] MariaDB ($label) was not usable after 90 s; last error: $lasterr" >&2
             kill "$DBPID" 2> /dev/null || true
@@ -156,11 +164,13 @@ if [ -z "${DB_HOST:-}" ]; then
     rm -f "$READY"
     DBPASS="$(rand 18)"
     export DB_HOST=127.0.0.1 DB_PORT="$DBPORT" DB_NAME=ffms DB_USER=ffms DB_PASS="$DBPASS"
-    log "DB_HOST not set: the built-in MariaDB loads in the background while the web server starts"
+    : > "$BOOTLOG"
+    log "DB_HOST not set: the built-in MariaDB loads in the background while the web server starts" | tee -a "$BOOTLOG"
+    # Everything the database start-up prints also goes to $BOOTLOG, which healthz.php?log=1 can show.
     (
         trap 'log "ERROR: the built-in database failed at line $LINENO of entrypoint.sh (the site will show database errors)" >&2' ERR
         bringup_db
-    ) &
+    ) > >(tee -a "$BOOTLOG") 2>&1 &
 fi
 
 log "starting the web server"
