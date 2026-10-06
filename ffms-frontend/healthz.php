@@ -1,28 +1,31 @@
 <?php
-// Liveness probe for the host (Render health check, uptime monitors). Plain /healthz.php touches no database, so the
-// site counts as up as soon as the web server answers.
-//   ?db=1   also reports whether the database is reachable yet, and why not (a fresh start loads the demo data first)
-//   ?log=1  adds the start-up log of the built-in database and every process in the container, with anything that
-//           looks like a secret hidden. Meant for diagnosing a hosted deployment; remove it once hosting is stable.
+// Liveness probe for the host (Render health check, uptime monitors).
+//   /healthz.php          always "ok" and touches no database, so the site counts as up as soon as Apache answers
+//   /healthz.php?db=1     also says whether the database is ready ("database: ready" / "database: not ready yet")
+// The detail views below stay OFF unless FFMS_DEBUG_TOKEN is set in the environment, and then they need ?token=<that value>:
+//   &log=1       start-up log of the built-in database, which settings are set, every process in the container
+//   &selftest=1  report of the QA self-test (docker/selftest.php) when the container was started with it switched on
 header('Content-Type: text/plain; charset=utf-8');
 header('Cache-Control: no-store');
 echo "ok\n";
-$commit = getenv('RENDER_GIT_COMMIT');
-if ($commit) echo 'commit: ' . substr($commit, 0, 7) . "\n";
 
-if (isset($_GET['db']) || isset($_GET['log'])) {
+$secret = (string)getenv('FFMS_DEBUG_TOKEN');
+$debug = $secret !== '' && isset($_GET['token']) && hash_equals($secret, (string)$_GET['token']);
+if ($debug && ($commit = getenv('RENDER_GIT_COMMIT'))) echo 'commit: ' . substr($commit, 0, 7) . "\n";
+
+if (isset($_GET['db']) || ($debug && (isset($_GET['log']) || isset($_GET['selftest'])))) {
     try {
         require_once __DIR__ . '/../ffms-backend/api/db.php';
         $n = (int)getDbConnection()->query('SELECT COUNT(*) FROM users')->fetchColumn();
-        echo "database: ready ($n accounts)\n";
+        echo $debug ? "database: ready ($n accounts)\n" : "database: ready\n";
     } catch (Throwable $e) {
         http_response_code(503);
         echo "database: not ready yet\n";
-        echo 'reason: ' . preg_replace('/\s+/', ' ', substr($e->getMessage(), 0, 240)) . "\n";
+        if ($debug) echo 'reason: ' . preg_replace('/\s+/', ' ', substr($e->getMessage(), 0, 240)) . "\n";
     }
 }
 
-if (isset($_GET['log'])) {
+if ($debug && isset($_GET['log'])) {
     $hide = '/passw|secret|token|hash/i';
     echo "\n--- settings (set / missing only) ---\n";
     foreach (['JWT_SECRET', 'DEMO_PASSWORD', 'GEMINI_API_KEY', 'FORCE_HTTPS', 'TRUST_PROXY', 'DB_HOST'] as $k) {
@@ -48,15 +51,9 @@ if (isset($_GET['log'])) {
     }
 }
 
-if (isset($_GET['selftest'])) {
-    // Result of the QA self-test that the container runs at start-up when it is switched on (see docker/selftest.php).
-    echo "
---- self-test report ---
-";
+if ($debug && isset($_GET['selftest'])) {
+    echo "\n--- self-test report ---\n";
     $f = '/tmp/ffms-selftest.txt';
-    if (is_readable($f)) echo implode("
-", array_slice(file($f, FILE_IGNORE_NEW_LINES) ?: [], 0, 300)) . "
-";
-    else echo "(no report: the self-test is off, or it has not finished yet)
-";
+    if (is_readable($f)) echo implode("\n", array_slice(file($f, FILE_IGNORE_NEW_LINES) ?: [], 0, 300)) . "\n";
+    else echo "(no report: the self-test is off, or it has not finished yet)\n";
 }

@@ -56,6 +56,18 @@ If you leave `DEMO_PASSWORD` empty or too weak, the container makes up a passwor
 - Behind Render's proxy the app uses `TRUST_PROXY` to see each visitor's real address for the login rate limit.
 - Anyone with the URL can reach the login page; the only password is `DEMO_PASSWORD`, so choose one you don't use elsewhere.
 
+## Checking a deployment
+- `/projects/ffms-frontend/healthz.php?db=1` says `ok` and whether the database is `ready` (public, reveals nothing else).
+- Detail views are **off** until you set `FFMS_DEBUG_TOKEN` (any long random string) in Render's Environment tab. Then
+  `healthz.php?db=1&log=1&token=<value>` shows the start-up log, which settings are set or missing (never their values) and the
+  processes in the container.
+- **Self-test.** [docker/selftest.php](docker/selftest.php) exercises the hosted stack end to end: every read the app makes for
+  all six roles, every write the forms make (create, edit, delete), sign-in and sign-out, the sign-up and approval chain,
+  Sprout preparing and confirming an action, photo upload, weather, all pages, and a memory check. To run it, commit an empty
+  file named `docker/SELFTEST` and push; the container runs it at start-up and then **reloads the demo data**, so nothing it
+  creates survives. Read `healthz.php?selftest=1&token=<value>`, then delete the file and push again. Last run on Render:
+  735 checks, 0 failures; peak memory 247 MB of 512 MB.
+
 ## If you need the data to persist
 Point the app at an external MySQL 8 or MariaDB by adding `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`
 (and `DB_TIMEOUT=10`) in the Render **Environment** tab. The built-in database then stays off. Load it from your
