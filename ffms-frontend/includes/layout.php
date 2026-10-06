@@ -9,6 +9,7 @@
  *   ... page content ...
  *   <?php layoutFooter(['js/crops.js']); ?>
  *
+ * Behind the page, the three farm photos from the sign-in screen cross-fade very faintly (.app-bg, css/ui.css section 16).
  * The shell is a slim command bar along the bottom edge: Dashboard, Sprout and Planning sit in it directly, and each group of
  * pages (Fields, Livestock ...) is a labelled button with a chevron that opens a list of its pages
  * upward (js/shell.js: on hover, or on click/tap). Search, alerts, theme and the account menu sit at its right end.
@@ -237,6 +238,11 @@ function layoutHead(string $title, array $extraCss = [], string $bodyClass = '')
     }
     echo '</head>
 <body class="dashboard-page' . ($bodyClass !== '' ? ' ' . htmlspecialchars($bodyClass) : '') . '">
+<div class="app-bg" aria-hidden="true">
+    <div class="app-bg-slide" style="background-image:url(images/farm-login-1.jpg)"></div>
+    <div class="app-bg-slide" style="background-image:url(images/farm-login-2.jpg)"></div>
+    <div class="app-bg-slide" style="background-image:url(images/farm-login-3.jpg)"></div>
+</div>
 <div class="dashboard-layout">
 ';
 }

@@ -296,6 +296,37 @@
         return roles.indexOf(u.role) !== -1;
     }
 
+    /**
+     * Icon, plain word and sky colour for the weather at a farm right now. `cur` is the forecast service's current block
+     * (weather_code, precip_mm, wind_kmh, temp_c), `today` the day's forecast (rain_mm, rain_prob, wind_kmh, tmax).
+     * The dashboard card and the Weather page both use it, so they never describe the same sky differently.
+     * Codes are the WMO weather codes Open-Meteo reports; without one (an older saved forecast) the day's figures decide.
+     */
+    function weatherSky(cur, today) {
+        cur = cur || {}; today = today || {};
+        var code = cur.weather_code, rain = cur.precip_mm || 0, wind = cur.wind_kmh || 0, temp = cur.temp_c;
+        var later = (today.rain_prob || 0) >= 60 || (today.rain_mm || 0) >= 5;
+        function has(list) { return code != null && list.indexOf(code) !== -1; }
+        if (has([95, 96, 99])) return { icon: "rain", word: "Thunderstorm", theme: "rain" };
+        if (has([65, 67, 82]) || rain >= 10) return { icon: "rain", word: "Heavy rain", theme: "rain" };
+        if (has([61, 63, 66, 80, 81]) || rain >= 1) return { icon: "rain", word: has([80, 81]) ? "Showers" : "Rain", theme: "rain" };
+        if (has([51, 53, 55, 56, 57])) return { icon: "drizzle", word: "Drizzle", theme: "rain" };
+        if (wind >= 30) return { icon: "wind", word: "Windy", theme: "wind" };
+        if (temp != null && temp >= 35) return { icon: "thermo", word: "Very hot", theme: "heat" };
+        if (code == null) {
+            // No condition code: judge by the day's figures
+            if ((today.rain_mm || 0) >= 1 || (today.rain_prob || 0) >= 60) return { icon: "drizzle", word: "Showers", theme: "rain" };
+            if ((today.rain_prob || 0) >= 30) return { icon: "cloud", word: "Chance of rain", theme: "cloud" };
+            return { icon: "sun", word: "Clear", theme: "clear" };
+        }
+        if (has([45, 48])) return { icon: "cloud", word: "Fog", theme: "cloud" };
+        if (later) return { icon: "drizzle", word: "Rain later", theme: "cloud" };
+        if (code === 3) return { icon: "cloud", word: "Overcast", theme: "cloud" };
+        if (code === 2) return { icon: "cloud", word: "Partly cloudy", theme: "cloud" };
+        if (code === 1) return { icon: "sun", word: "Mostly clear", theme: "clear" };
+        return { icon: "sun", word: "Clear", theme: "clear" };
+    }
+
     // ── Click outside modal overlay to close ─────────────────────────────────
     document.addEventListener("click", function (e) {
         if (e.target && e.target.classList && e.target.classList.contains("modal-overlay")) {
@@ -317,7 +348,8 @@
         confirmDelete: confirmDelete,
         currentUser: currentUser,
         hasRole: hasRole,
-        can: can
+        can: can,
+        weatherSky: weatherSky
     };
 
 })(window);

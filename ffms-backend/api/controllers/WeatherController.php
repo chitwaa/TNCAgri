@@ -55,10 +55,54 @@ class WeatherController extends BaseController {
         $f = $this->db->prepare("SELECT id, name, latitude, longitude FROM farms WHERE id = ?");
         $f->execute([$farmId]);
         $farm = $f->fetch();
+        if (!$farm) $this->sendError('NOT_FOUND', 'Farm not found.', 404);
         $data = WeatherService::forFarm($farmId, $farm['latitude'], $farm['longitude'], !empty($_GET['refresh']));
         $plausible = ($farm['latitude'] === null || $farm['longitude'] === null) ? true : WeatherService::isPlausible($farm['latitude'], $farm['longitude']);
         $this->sendSuccess(['farm' => ['id' => (int)$farm['id'], 'name' => $farm['name'], 'latitude' => $farm['latitude'], 'longitude' => $farm['longitude']],
                             'location_plausible' => $plausible, 'region' => EXPECTED_REGION_NAME] + $data);
+    }
+
+    /**
+     * GET /weather/now — what it is like at the farm right now, for the dashboard card (Open-Meteo, saved for 15 minutes).
+     * Unlike /weather/current (the last figure someone logged, or yesterday's average) this changes through the day.
+     * Always answers 200: when there is nothing live (no GPS position, service down and nothing saved) `available` is false
+     * and `reason` says why, and the dashboard keeps showing the last logged reading.
+     */
+    public function now(): void {
+        $user = Middleware::authorize('weather', 'view');
+        $farmId = $this->resolveFarmId($user, ['farm_id' => $_GET['farm_id'] ?? null]);
+        $f = $this->db->prepare("SELECT id, name, latitude, longitude FROM farms WHERE id = ?");
+        $f->execute([$farmId]);
+        $farm = $f->fetch();
+        if (!$farm) $this->sendError('NOT_FOUND', 'Farm not found.', 404);
+        $base = ['farm_id' => $farmId, 'farm_name' => $farm['name']];
+
+        $w = WeatherService::forFarm($farmId, $farm['latitude'], $farm['longitude'], false, WeatherService::LIVE_TTL_SECONDS);
+        if (empty($w['available'])) {
+            $this->sendSuccess($base + ['available' => false, 'reason' => $w['reason'] ?? 'unavailable']);
+        }
+
+        $c = $w['current'] ?? [];
+        $today = null;
+        foreach ($w['daily'] ?? [] as $d) {
+            if ($d['date'] === ($w['today'] ?? '')) { $today = $d; break; }
+        }
+        $this->sendSuccess($base + [
+            'available'    => true,
+            'stale'        => (bool)$w['stale'],
+            'temp_c'       => $c['temp_c'] ?? null,
+            'humidity_pct' => $c['humidity_pct'] ?? null,
+            'wind_kmh'     => $c['wind_kmh'] ?? null,
+            'precip_mm'    => $c['precip_mm'] ?? null,
+            'weather_code' => $c['weather_code'] ?? null,
+            'today'        => $today ? [
+                'tmax' => $today['tmax'], 'tmin' => $today['tmin'], 'rain_mm' => $today['rain_mm'],
+                'rain_prob' => $today['rain_prob'], 'wind_kmh' => $today['wind_kmh'],
+            ] : null,
+            'observed_at'  => $c['time'] ?? null,
+            'age_minutes'  => max(0, (int)floor((time() - strtotime($w['fetched_at'])) / 60)),
+            'source'       => 'open-meteo',
+        ]);
     }
 
     /** Router alias */

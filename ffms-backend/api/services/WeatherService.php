@@ -15,6 +15,7 @@ require_once __DIR__ . '/../config.php';
 
 class WeatherService {
     const TTL_SECONDS      = 10800;  // 3 hours
+    const LIVE_TTL_SECONDS = 900;    // 15 minutes: how old "current conditions" may be before the dashboard asks again
     const RETRY_AFTER_FAIL = 600;    // 10 minutes
     const PAST_DAYS        = 10;
     const FORECAST_DAYS    = 7;
@@ -22,9 +23,10 @@ class WeatherService {
     private const URL = 'https://api.open-meteo.com/v1/forecast';
 
     /**
+     * @param int $ttl how old the saved forecast may be before it is fetched again (the dashboard asks for fresher current conditions)
      * @return array{available:bool, reason?:string, ...}  Always returns an array; never throws.
      */
-    public static function forFarm(int $farmId, $lat, $lng, bool $force = false): array {
+    public static function forFarm(int $farmId, $lat, $lng, bool $force = false, int $ttl = self::TTL_SECONDS): array {
         if ($lat === null || $lng === null || $lat === '' || $lng === '') {
             return ['available' => false, 'reason' => 'no_coordinates'];
         }
@@ -41,7 +43,7 @@ class WeatherService {
         $now = time();
 
         $cached = ($cache && $cache['payload']) ? json_decode($cache['payload'], true) : null;
-        $fresh = $cached && (strtotime($cache['fetched_at']) + self::TTL_SECONDS > $now);
+        $fresh = $cached && (strtotime($cache['fetched_at']) + $ttl > $now);
         $backingOff = $cache && $cache['retry_after'] && strtotime($cache['retry_after']) > $now;
 
         if ($fresh && !$force) {
@@ -95,7 +97,7 @@ class WeatherService {
         $query = http_build_query([
             'latitude'  => $lat,
             'longitude' => $lng,
-            'current'   => 'temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation',
+            'current'   => 'temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation,weather_code',
             'daily'     => 'temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,et0_fao_evapotranspiration,relative_humidity_2m_mean',
             'past_days' => self::PAST_DAYS,
             'forecast_days' => self::FORECAST_DAYS,
@@ -141,6 +143,8 @@ class WeatherService {
             'timezone' => $j['timezone'] ?? null,
             'today'    => substr($j['current']['time'], 0, 10),
             'current'  => [
+                'time'         => $j['current']['time'] ?? null,    // the farm's own clock (timezone=auto), e.g. 2026-10-06T19:45
+                'weather_code' => isset($j['current']['weather_code']) ? (int)$j['current']['weather_code'] : null,
                 'temp_c'       => self::n($j['current']['temperature_2m'] ?? null),
                 'humidity_pct' => self::n($j['current']['relative_humidity_2m'] ?? null),
                 'wind_kmh'     => self::n($j['current']['wind_speed_10m'] ?? null),

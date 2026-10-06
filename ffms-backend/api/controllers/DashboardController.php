@@ -138,14 +138,22 @@ class DashboardController extends BaseController {
             ORDER BY FIELD(p.severity,'high','medium','low'), p.date DESC LIMIT 5")->fetchAll();
 
         // ── Weather (latest reading for the farm in focus) ───────────────
-        $wf = $farmId ?: ($farms[0]['id'] ?? null);
+        // This is the last LOGGED reading (a day's average once the forecast service has filled the log), so it is only the
+        // fallback: the page asks /weather/now for the live temperature of the farm named in weather_farm.
+        // With no farm picked it is the same default farm the Weather page opens on, so the two always agree.
+        $wf = $farmId ?: (Scope::defaultFarm($user) ?: ($farms[0]['id'] ?? null));
         $out['weather'] = null;
+        $out['weather_farm'] = null;
         if ($wf) {
+            $wfName = '';
+            foreach ($farms as $f) { if ((int)$f['id'] === (int)$wf) $wfName = $f['name']; }
+            $out['weather_farm'] = ['id' => (int)$wf, 'name' => $wfName];
             $w = $this->db->prepare("SELECT date, temp_c, humidity_pct, rainfall_mm FROM weather_logs WHERE farm_id = ? ORDER BY date DESC, id DESC LIMIT 1");
             $w->execute([(int)$wf]);
             $row = $w->fetch();
             if ($row) {
-                $row['farm_name'] = ($selectedFarm['name'] ?? $farms[0]['name'] ?? '');
+                $row['farm_id'] = (int)$wf;
+                $row['farm_name'] = $wfName;
                 $out['weather'] = $row;
             }
         }

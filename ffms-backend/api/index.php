@@ -451,6 +451,8 @@ try {
         (new AdvisorController())->feedback();
     } elseif ($path === '/weather/outlook' && $method === 'GET') {
         (new WeatherController())->outlook();
+    } elseif ($path === '/weather/now' && $method === 'GET') {
+        (new WeatherController())->now();
     } elseif ($path === '/admin/backup' && $method === 'GET') {
         (new AuditController())->backup();
     } elseif ($path === '/audit-logs' && $method === 'GET') {

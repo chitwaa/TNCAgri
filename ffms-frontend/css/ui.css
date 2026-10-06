@@ -400,12 +400,13 @@ th:last-child:not(:first-child) { text-align: right; }
 .card-head a:hover { text-decoration: underline; }
 
 /* Weather, in the manner of Apple Weather: a sky-coloured card, the temperature set large, a thin rule above the details */
-.dwx { display: flex; flex-direction: column; min-width: 0; padding: 16px 18px 14px; border: 1px solid rgba(0, 0, 0, 0.08); border-radius: var(--radius); color: #fff !important; text-decoration: none; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.14); transition: filter 0.12s; }
+.dwx { display: flex; flex-direction: column; min-width: 0; padding: 16px 18px 14px; border: 1px solid rgba(0, 0, 0, 0.08); border-radius: var(--radius); color: #fff !important; text-decoration: none; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.14); transition: filter 0.12s; animation: fade 0.35s ease; }
 a.dwx:hover { filter: brightness(1.05); }
 .dwx.sky-clear { background: linear-gradient(160deg, #264d3a 0%, #3d6f55 100%); }
 .dwx.sky-cloud { background: linear-gradient(160deg, #4e5d68 0%, #74848f 100%); }
 .dwx.sky-rain { background: linear-gradient(160deg, #2f3b45 0%, #55646f 100%); }
 .dwx.sky-heat { background: linear-gradient(160deg, #a4501f 0%, #c97b3d 100%); }
+.dwx.sky-wind { background: linear-gradient(160deg, #3d6560 0%, #6b968f 100%); }
 .dwx-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); font-size: 1.02rem; font-weight: 700; }
 .dwx-top .ico { vertical-align: 0; }
 .dwx-temp { margin-top: 4px; font-size: 4rem; font-weight: 300; line-height: 1.05; letter-spacing: -0.03em; }
@@ -624,7 +625,7 @@ a.dwx:hover { filter: brightness(1.05); }
     .wx-row { grid-template-columns: 62px 46px 30px minmax(50px, 1fr) 30px; gap: 8px; }
     .wx { flex-direction: column; align-items: flex-start; gap: 12px; }
 }
-@media print { .dock, .fly, .user-pop, .cmdk, .page-alert { display: none !important; } .dashboard-main { margin: 0 !important; padding: 0 !important; } }
+@media print { .dock, .fly, .user-pop, .cmdk, .page-alert, .app-bg { display: none !important; } .dashboard-main { margin: 0 !important; padding: 0 !important; } }
 
 /* Sections (js/sections.js): tabbed record lists */
 .sec-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; }
@@ -1009,3 +1010,34 @@ tr.is-unread td { background: #f3faf4; }
 .legend-item.revenue i { background: #3d6f55; }
 .legend-item.expenses i { background: #c65a1e; }
 .legend-item.rain i { background: #5d7a86; }
+
+/* 16 ── Background ───────────────────────────────────────────────────────────
+   The three farm photos from the sign-in screen cross-fade behind every signed-in page, the way they do there, but washed
+   out so they only tint the page. It is a fixed layer at z-index -1: it sits above the page colour and below everything else,
+   so no stacking order changes. Panels let a little of it through; the dock, menus and dialogs stay solid.
+   Pure CSS (24 s loop, 8 s a photo, 1.4 s cross-fade, a slow 6% drift), so there is no script to run or to break. */
+:root { --bg-wash: rgba(251, 243, 232, 0.78); }
+:root[data-theme="dark"] { --bg-wash: rgba(23, 16, 11, 0.86); }
+.app-bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.app-bg::after { content: ""; position: absolute; inset: 0; background: var(--bg-wash); }
+.app-bg-slide {
+    position: absolute; inset: 0; background-size: cover; background-position: center; opacity: 0;
+    will-change: opacity, transform; animation: app-bg-cycle 24s ease-in-out infinite backwards;
+}
+.app-bg-slide:nth-child(2) { animation-delay: 8s; }
+.app-bg-slide:nth-child(3) { animation-delay: 16s; }
+@keyframes app-bg-cycle {
+    0%     { opacity: 0; transform: scale(1); }
+    6%     { opacity: 1; }
+    33.3%  { opacity: 1; }
+    39.3%  { opacity: 0; transform: scale(1.06); }
+    100%   { opacity: 0; transform: scale(1.06); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .app-bg-slide { animation: none !important; transform: none; }
+    .app-bg-slide:first-child { opacity: 1; }
+}
+/* Panels: a touch see-through so the photo shows faintly behind them (browsers without color-mix keep the solid panel) */
+.panel-card, .panel, .summary-row, .table-wrap, .wx-card, .wx-tile, .adv-card, .sugg, .access-denied {
+    background: color-mix(in srgb, var(--surface) 86%, transparent);
+}

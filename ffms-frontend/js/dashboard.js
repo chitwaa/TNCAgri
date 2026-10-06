@@ -54,27 +54,61 @@
         if (slot) slot.innerHTML = quick ? "<a class='btn-primary' href='" + quick[2] + "'>" + quick[3] + "</a>" : "";
     }
 
-    // Weather, in the manner of Apple Weather: the sky colour follows the conditions, the temperature is set large
-    function weatherCard(w, d) {
+    // Weather, in the manner of Apple Weather: the sky colour follows the conditions, the temperature is set large.
+    // The first paint uses the last reading that was logged (a day's average, so it never moves during the day); refreshWeather()
+    // then swaps in what the forecast service says it is like at the farm right now, and keeps it current while the page is open.
+    function ago(min) { return min < 1 ? "just now" : (min < 60 ? min + " min ago" : Math.floor(min / 60) + " h ago"); }
+    function weatherCard(w, d, live) {
         var canOpen = p.can("weather", "view");
         var tag = canOpen ? "a" : "div", href = canOpen ? " href='weather.php'" : "";
-        var place = d.farm ? d.farm.name : (d.farms && d.farms.length === 1 ? d.farms[0].name : "All farms");
-        if (!w) {
-            return "<" + tag + href + " class='panel-card'><div class='card-head'><h3>Weather · " + esc(place) + "</h3></div>" +
-                empty("No weather logged yet." + (p.can("weather", "create") ? " Add a reading on the Weather page." : "")) + "</" + tag + ">";
+        var wf = d.weather_farm || {};
+        // The reading belongs to one farm (the one picked, else the first), so name that farm rather than "All farms"
+        var place = (live && live.farm_name) || (w && w.farm_name) || wf.name || (d.farm ? d.farm.name : "All farms");
+        var temp, hum, c, meta;
+        if (live && live.available) {
+            var today = live.today || {};
+            temp = live.temp_c; hum = live.humidity_pct;
+            c = p.weatherSky({ weather_code: live.weather_code, precip_mm: live.precip_mm, wind_kmh: live.wind_kmh, temp_c: live.temp_c }, today);
+            meta = [["Humidity", hum != null ? num(hum, 0) + "%" : "--"],
+                ["Rain today", num(today.rain_mm != null ? today.rain_mm : live.precip_mm) + " mm"],
+                [live.stale ? "Last known" : "Updated", ago(live.age_minutes || 0)]];
+        } else if (w) {
+            var rain = Number(w.rainfall_mm || 0);
+            temp = w.temp_c; hum = w.humidity_pct;
+            c = rain >= 10 ? { theme: "rain", icon: "rain", word: "Heavy rain" } : rain >= 1 ? { theme: "rain", icon: "drizzle", word: "Showers" }
+                : (temp != null && temp >= 35) ? { theme: "heat", icon: "thermo", word: "Very hot" }
+                : (hum != null && hum >= 75) ? { theme: "cloud", icon: "cloud", word: "Humid" }
+                : { theme: "clear", icon: "sun", word: "Clear" };
+            meta = [["Humidity", hum != null ? num(hum, 0) + "%" : "--"], ["Rain", num(rain) + " mm"], ["Logged", p.fmtDate(w.date)]];
+        } else {
+            return "<" + tag + href + " id='dashWx' class='panel-card'><div class='card-head'><h3>Weather · " + esc(place) + "</h3></div>" +
+                empty("No weather yet." + (p.can("weather", "create") ? " Add the farm's GPS position on Farms & Fields for a live forecast, or log a reading on the Weather page." : "")) + "</" + tag + ">";
         }
-        var rain = Number(w.rainfall_mm || 0), temp = w.temp_c, hum = w.humidity_pct;
-        var c = rain >= 10 ? ["rain", "rain", "Heavy rain"] : rain >= 1 ? ["rain", "drizzle", "Showers"]
-            : (temp != null && temp >= 35) ? ["heat", "thermo", "Very hot"]
-            : (hum != null && hum >= 75) ? ["cloud", "cloud", "Humid"]
-            : ["clear", "sun", "Clear"];
-        return "<" + tag + href + " class='dwx sky-" + c[0] + "'>" +
-            "<div class='dwx-top'><span>" + esc(place) + "</span>" + FFMS.icon(c[1], 22) + "</div>" +
+        return "<" + tag + href + " id='dashWx' class='dwx sky-" + c.theme + "'>" +
+            "<div class='dwx-top'><span>" + esc(place) + "</span>" + FFMS.icon(c.icon, 22) + "</div>" +
             "<div class='dwx-temp'>" + (temp != null ? num(temp, 0) + "°" : "--") + "</div>" +
-            "<div class='dwx-cond'>" + c[2] + "</div>" +
-            "<div class='dwx-meta'><div><span>Humidity</span><strong>" + (hum != null ? num(hum, 0) + "%" : "--") + "</strong></div>" +
-            "<div><span>Rain</span><strong>" + num(rain) + " mm</strong></div><div><span>Logged</span><strong>" + p.fmtDate(w.date) + "</strong></div></div>" +
+            "<div class='dwx-cond'>" + c.word + "</div>" +
+            "<div class='dwx-meta'>" + meta.map(function (m) { return "<div><span>" + m[0] + "</span><strong>" + m[1] + "</strong></div>"; }).join("") + "</div>" +
             "</" + tag + ">";
+    }
+
+    var wxData = null, wxAt = 0, wxWatching = false;
+    function refreshWeather(d) {
+        wxData = d;
+        var wf = d.weather_farm;
+        if (!wf || !document.getElementById("dashWx")) return;
+        FFMS.api.get("/weather/now?farm_id=" + wf.id).then(function (live) {
+            var el = document.getElementById("dashWx");
+            if (!el || wxData !== d) return;          // the page was drawn again meanwhile
+            wxAt = Date.now();
+            if (live && live.available) el.outerHTML = weatherCard(d.weather, d, live);
+        }).catch(function () { /* keep showing the logged reading */ });
+        if (!wxWatching) {
+            wxWatching = true;
+            var again = function () { if (!document.hidden && wxData && Date.now() - wxAt > 9 * 60 * 1000) refreshWeather(wxData); };
+            setInterval(again, 60 * 1000);
+            document.addEventListener("visibilitychange", again);
+        }
     }
 
     // The trend: money for roles that see money, otherwise harvest yield
@@ -176,7 +210,7 @@
         else cells.push(stat("Production · year", num(prod.harvested_kg_year, 0) + " kg", num(prod.yield_per_ha_kg, 0) + " kg / ha"));
         cells.push(stat("Open issues", num(openIssues, 0), openIssues ? (d.active_pest_alerts || 0) + " pest · " + (d.inventory_alerts || 0) + " stock" : "Nothing outstanding", openIssues ? "warn" : "good"));
 
-        var trend = trendCard(d), weather = weatherCard(d.weather, d);
+        var trend = trendCard(d), weather = weatherCard(d.weather, d, null);
         var first = trend
             ? "<section class='dash-row is-trend'>" + trend + weather + "</section>"
             : "<section class='dash-row is-lists'>" + attentionCard(d) + weather + "</section>";
@@ -187,6 +221,7 @@
         root.innerHTML = "<div class='dash-stack'><div class='summary-row'>" + cells.join("") + "</div>" + first + second + "</div>";
         bindTasks();
         drawTrend(d);
+        refreshWeather(d);
     }
 
     function bindTasks() {

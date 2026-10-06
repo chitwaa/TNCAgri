@@ -58,7 +58,9 @@
         var c = w.current || {};
         var future = (w.daily || []).filter(function (d) { return !d.is_past; });
         var today = future[0] || {};
-        var cond = sky({ rain_mm: Math.max(c.precip_mm || 0, today.rain_mm || 0), rain_prob: today.rain_prob, wind_kmh: Math.max(c.wind_kmh || 0, today.wind_kmh || 0), tmax: today.tmax });
+        // The hero describes the sky now, the same way the dashboard card does (p.weatherSky); older saved forecasts have no condition code
+        var cond = c.weather_code != null ? p.weatherSky(c, today)
+            : sky({ rain_mm: Math.max(c.precip_mm || 0, today.rain_mm || 0), rain_prob: today.rain_prob, wind_kmh: Math.max(c.wind_kmh || 0, today.wind_kmh || 0), tmax: today.tmax });
         var farmName = (w.farm && w.farm.name) || "";
 
         now.innerHTML =
