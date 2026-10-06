@@ -20,8 +20,24 @@
     // Session from before role permissions existed: fetch them once, then reload.
     if (!api.getPermissions()) {
         window.FFMS_BLOCKED = true;
-        api.loadPermissions().then(function () { window.location.reload(); })
-            .catch(function () { api.removeToken(); window.location.href = "login.php?expired=1"; });
+        var permTries = 0;
+        (function loadPerms() {
+            api.loadPermissions().then(function () { window.location.reload(); }).catch(function (err) {
+                // Only a rejected session ends the session. A dropped connection must not sign you out.
+                if (err && err.status === 401) {
+                    api.removeToken();
+                    window.location.href = "login.php?expired=1&why=" + encodeURIComponent(err.code || "401");
+                    return;
+                }
+                permTries += 1;
+                if (permTries < 4) { setTimeout(loadPerms, 1500 * permTries); return; }
+                var bar = document.createElement("div");
+                bar.setAttribute("role", "alert");
+                bar.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:9999;padding:12px 16px;background:#fdecea;color:#7a1f14;font:600 14px Inter,system-ui,sans-serif;text-align:center";
+                bar.innerHTML = escHtml((err && err.message) || "Cannot reach the server.") + " &nbsp; <a href=\"\" style=\"color:inherit\">Try again</a>";
+                document.body.appendChild(bar);
+            });
+        })();
         return;
     }
 

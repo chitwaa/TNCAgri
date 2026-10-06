@@ -144,7 +144,7 @@
         </section>
     </main>
 
-    <script src="js/api.js"></script>
-    <script src="js/register.js"></script>
+    <script src="js/api.js?v=<?= (int)@filemtime(__DIR__ . '/js/api.js') ?>"></script>
+    <script src="js/register.js?v=<?= (int)@filemtime(__DIR__ . '/js/register.js') ?>"></script>
 </body>
 </html>

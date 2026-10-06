@@ -23,7 +23,14 @@
 
     // Show expired session notice
     if (window.location.search.indexOf("expired=1") !== -1) {
-        showMessage("Your session has expired. Please sign in again.", "error");
+        var why = (/[?&]why=([^&]+)/.exec(window.location.search) || [])[1] || "";
+        var reasons = {
+            UNAUTHENTICATED: "The server did not accept your sign-in token.",
+            ACCOUNT_DISABLED: "Your account was not found or is deactivated. On the hosted demo this can happen right after it restarts and reloads its data.",
+            SESSION_ENDED: "Your session was ended, for example by a password change or a sign-out elsewhere."
+        };
+        showMessage("You were signed out. " + (reasons[why] || "Your session has expired.") +
+            " Please sign in again." + (why ? " (" + decodeURIComponent(why) + ")" : ""), "error");
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────

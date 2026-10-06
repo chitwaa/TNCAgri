@@ -158,7 +158,9 @@
                     if (response.status === 401) {
                         removeToken();
                         if (window.location.href.indexOf("login.php") === -1) {
-                            window.location.href = "login.php?expired=1";
+                            // The reason travels with the redirect so the login page can say why you were signed out.
+                            window.location.href = "login.php?expired=1&why=" +
+                                encodeURIComponent((data.error && data.error.code) || "401");
                         }
                     }
                     var err = new Error(
@@ -172,9 +174,13 @@
             });
         }).catch(function (err) {
             if (err.name === "TypeError") {
-                // Network / CORS error
-                var netErr = new Error("Cannot reach the server. Is XAMPP running?");
+                // Network / CORS error. Only a local install can be "XAMPP not running"; a hosted copy may be waking up.
+                var local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(global.location.hostname);
+                var netErr = new Error(local
+                    ? "Cannot reach the server. Is XAMPP running?"
+                    : "Cannot reach the server. It may be waking up or restarting: wait a minute and try again.");
                 netErr.code = "NETWORK_ERROR";
+                netErr.network = true;
                 return Promise.reject(netErr);
             }
             return Promise.reject(err);

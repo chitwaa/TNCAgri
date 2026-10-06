@@ -30,7 +30,7 @@
             <p class="login-footer-text"><a href="login.php">Back to sign in</a></p>
         </section>
     </main>
-    <script src="js/api.js"></script>
-    <script src="js/password-reset.js"></script>
+    <script src="js/api.js?v=<?= (int)@filemtime(__DIR__ . '/js/api.js') ?>"></script>
+    <script src="js/password-reset.js?v=<?= (int)@filemtime(__DIR__ . '/js/password-reset.js') ?>"></script>
 </body>
 </html>

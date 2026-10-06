@@ -79,7 +79,7 @@
         </section>
     </main>
 
-    <script src="js/api.js"></script>
-    <script src="js/script.js"></script>
+    <script src="js/api.js?v=<?= (int)@filemtime(__DIR__ . '/js/api.js') ?>"></script>
+    <script src="js/script.js?v=<?= (int)@filemtime(__DIR__ . '/js/script.js') ?>"></script>
 </body>
 </html>
