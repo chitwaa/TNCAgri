@@ -3,35 +3,20 @@
 #
 # Without DB_HOST the app brings its own database: MariaDB runs inside this container and is filled from the demo
 # seed on every start. Render's free disk is wiped on each restart anyway, so the demo always begins from the same
-# state. Set DB_HOST (+ DB_PORT, DB_NAME, DB_USER, DB_PASS) to use an external database instead; nothing here runs then.
-set -eu
+# state. The web server starts FIRST (so Render sees the port open and the site goes live straight away) while the
+# database loads in the background; until it is ready the app shows database errors for a short while.
+# Set DB_HOST (+ DB_PORT, DB_NAME, DB_USER, DB_PASS) to use an external database instead; nothing here runs then.
+set -eEu
 
 DATADIR="${MARIADB_DATADIR:-/var/lib/mysql}"
 RUNDIR="${MARIADB_RUNDIR:-/run/mysqld}"
 SEEDDIR="${FFMS_SEED_DIR:-/opt/ffms}"
+READY="${FFMS_READY_FILE:-/tmp/ffms-db-ready}"
 
 rand() { head -c "$1" /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 
 T0="$(date +%s)"
 log() { echo "[ffms +$(( $(date +%s) - T0 ))s] $*"; }
-
-# Load a .sql file and say every 10 s that it is still going (and how many tables exist so far), so a slow disk is
-# visible in the log instead of looking like a hang.
-load_sql() {
-    log "loading $(basename "$1")"
-    mariadb --default-character-set=utf8mb4 ffms < "$1" &
-    loader=$!
-    waited=0
-    while kill -0 "$loader" 2> /dev/null; do
-        sleep 1
-        waited=$((waited + 1))
-        if [ $((waited % 10)) -eq 0 ] && kill -0 "$loader" 2> /dev/null; then
-            log "  ...still loading $(basename "$1"): $(mariadb -N ffms -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'ffms'" 2> /dev/null || echo '?') tables so far"
-        fi
-    done
-    wait "$loader"
-    log "loaded $(basename "$1")"
-}
 
 # What the container looks like, printed when MariaDB will not start so the Render log says why.
 diag() {
@@ -74,12 +59,30 @@ start_db() {
         fi
         sleep 1
     done
+    log "MariaDB ($label) is accepting connections"
     return 0
 }
 
-if [ -z "${DB_HOST:-}" ]; then
-    echo "[ffms] DB_HOST not set: starting the built-in MariaDB and loading the demo data"
+# Load a .sql file and say every 10 s that it is still going (and how many tables exist so far), so a slow disk is
+# visible in the log instead of looking like a hang.
+load_sql() {
+    log "loading $(basename "$1")"
+    mariadb --default-character-set=utf8mb4 ffms < "$1" &
+    loader=$!
+    waited=0
+    while kill -0 "$loader" 2> /dev/null; do
+        sleep 1
+        waited=$((waited + 1))
+        if [ $((waited % 10)) -eq 0 ] && kill -0 "$loader" 2> /dev/null; then
+            log "  ...still loading $(basename "$1"): $(mariadb -N ffms -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'ffms'" 2> /dev/null || echo '?') tables so far"
+        fi
+    done
+    wait "$loader"
+    log "loaded $(basename "$1")"
+}
 
+# Runs in the background while the web server starts. Needs $DBPASS (the app's database password).
+bringup_db() {
     mkdir -p "$RUNDIR"
     chown mysql:mysql "$RUNDIR"
     [ -d "$DATADIR/mysql" ] || mariadb-install-db --user=mysql --datadir="$DATADIR" --skip-test-db > /dev/null
@@ -89,7 +92,7 @@ if [ -z "${DB_HOST:-}" ]; then
             --innodb-log-buffer-size=2M --key-buffer-size=8M --aria-pagecache-buffer-size=8M; then
         diag
         # Attempt 2: throw that directory away and build a minimal one (small redo log, tiny caches).
-        echo "[ffms] retrying from a fresh, minimal data directory"
+        log "retrying from a fresh, minimal data directory"
         rm -rf "${DATADIR:?}"/* "${DATADIR:?}"/.[!.]* 2> /dev/null || true
         mariadb-install-db --user=mysql --datadir="$DATADIR" --skip-test-db --skip-name-resolve \
             --innodb-use-native-aio=0 --innodb-flush-method=nosync --innodb-doublewrite=0 \
@@ -103,8 +106,7 @@ if [ -z "${DB_HOST:-}" ]; then
         fi
     fi
 
-    # The app's own database account gets a random password that only this container knows.
-    DBPASS="$(rand 18)"
+    log "creating the application's database account"
     mariadb <<SQL
 DROP DATABASE IF EXISTS ffms;
 CREATE DATABASE ffms CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
@@ -123,11 +125,23 @@ SQL
         PW="$(rand 6)x7"
         echo "[ffms] Demo password for every demo account (valid until the next restart): $PW"
     fi
+    log "setting the demo password"
     HASH="$(DEMO_PASSWORD="$PW" php -r 'echo password_hash(getenv("DEMO_PASSWORD"), PASSWORD_BCRYPT);')"
     mariadb ffms -e "UPDATE users SET password_hash = '$HASH'"
 
+    : > "$READY"
+    log "Demo database ready: $(mariadb -N ffms -e 'SELECT COUNT(*) FROM users') accounts, $(mariadb -N ffms -e 'SELECT COUNT(*) FROM farms') farms. You can sign in now."
+}
+
+if [ -z "${DB_HOST:-}" ]; then
+    rm -f "$READY"
+    DBPASS="$(rand 18)"
     export DB_HOST=127.0.0.1 DB_PORT=3306 DB_NAME=ffms DB_USER=ffms DB_PASS="$DBPASS"
-    log "Demo database ready: $(mariadb -N ffms -e 'SELECT COUNT(*) FROM users') accounts, $(mariadb -N ffms -e 'SELECT COUNT(*) FROM farms') farms"
+    log "DB_HOST not set: the built-in MariaDB loads in the background while the web server starts"
+    (
+        trap 'log "ERROR: the built-in database failed at line $LINENO of entrypoint.sh (the site will show database errors)" >&2' ERR
+        bringup_db
+    ) &
 fi
 
 log "starting the web server"
