@@ -87,6 +87,21 @@ try:
     sql(SCRATCH, open(OUT_SCHEMA, encoding='utf-8').read())
     sql(SCRATCH, full)
 
+    # Leftovers of deleted test farms (rows whose farm no longer exists) must not ship in the demo: as admin they would show up
+    # as junk customers and suppliers. This only touches the scratch copy, never the developer's own database.
+    farm_tables = [r for r in run([MYSQL, '-uroot', '-N', '-e',
+                                   "SELECT table_name FROM information_schema.columns WHERE table_schema='%s' AND column_name='farm_id' "
+                                   "AND table_name <> 'farms'" % SCRATCH]).strip().split('\n') if r]
+    removed = {}
+    for t in farm_tables:
+        t = t.strip()
+        cond = "farm_id IS NOT NULL AND farm_id NOT IN (SELECT id FROM farms)"
+        n = int(run([MYSQL, '-uroot', '-N', '-e', "SELECT COUNT(*) FROM %s.`%s` WHERE %s" % (SCRATCH, t, cond.replace('FROM farms', 'FROM %s.farms' % SCRATCH))]).strip() or 0)
+        if n:
+            removed[t] = n
+            sql(SCRATCH, "SET FOREIGN_KEY_CHECKS=0; DELETE FROM `%s` WHERE %s;" % (t, cond))
+    print('demo seed: removed %d leftover rows of deleted farms %s' % (sum(removed.values()), removed or ''))
+
     rows = run([MYSQL, '-uroot', '-N', '--default-character-set=utf8mb4', '-e',
                 "SELECT id, name, email, IFNULL(phone,''), role FROM %s.users" % SCRATCH]).strip().split('\n')
     personal, stmts = [], []
@@ -113,6 +128,28 @@ try:
             stmts.append("UPDATE `%s` SET `%s`=REPLACE(`%s`,%s,%s) WHERE `%s` LIKE %s;" %
                          (t, c, c, repr(old), repr(new), c, repr('%' + old + '%')))
     sql(SCRATCH, '\n'.join(stmts))
+
+    # Nothing shipped may point at a row that no longer exists (foreign keys were off while the data loaded). Remove such
+    # dangling rows from the scratch copy, repeating because deleting a parent can leave its own children dangling.
+    fks = [l.split('\t') for l in run([MYSQL, '-uroot', '-N', '-e',
+           "SELECT table_name, column_name, referenced_table_name, referenced_column_name FROM information_schema.key_column_usage "
+           "WHERE table_schema='%s' AND referenced_table_name IS NOT NULL" % SCRATCH]).strip().split('\n') if l.strip()]
+    purged = {}
+    for _ in range(6):
+        changed = False
+        for ct, cc, pt, pc in fks:
+            if ct in SEED_SKIP:
+                continue
+            where = "c.`%s` IS NOT NULL AND p.`%s` IS NULL" % (cc, pc)
+            frm = "%s.`%s` c LEFT JOIN %s.`%s` p ON c.`%s` = p.`%s`" % (SCRATCH, ct, SCRATCH, pt, cc, pc)
+            n = int(run([MYSQL, '-uroot', '-N', '-e', "SELECT COUNT(*) FROM %s WHERE %s" % (frm, where)]).strip() or 0)
+            if n:
+                sql(SCRATCH, "SET FOREIGN_KEY_CHECKS=0; DELETE c FROM %s WHERE %s;" % (frm.replace(SCRATCH + '.', ''), where))
+                purged['%s.%s' % (ct, cc)] = purged.get('%s.%s' % (ct, cc), 0) + n
+                changed = True
+        if not changed:
+            break
+    print('demo seed: removed rows pointing at deleted records: %s' % (purged or 'none'))
 
     seed = run([MYSQLDUMP, '-uroot', '--default-character-set=utf8mb4', '--skip-comments', '--skip-triggers',
                 '--single-transaction', '--no-create-info', '--complete-insert', '--net_buffer_length=16384']
