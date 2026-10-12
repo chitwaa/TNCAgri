@@ -17,6 +17,9 @@ class InternalResult extends Error {
     public function isError(): bool { return $this->errorCode !== null; }
 }
 
+/** A farm rule said no (not enough stock, a record on another farm ...): the message is meant for the person. */
+class FarmRuleError extends RuntimeException {}
+
 class BaseController {
     protected PDO $db;
     protected ?array $user = null;
@@ -168,6 +171,36 @@ class BaseController {
      * Notify the people who actually care about a farm event: the farm's owner plus any assigned
      * staff whose role is in $roles. (Notifications used to go only to whoever triggered the event.)
      */
+    /**
+     * Take stock out for something that used it (a spray, a treatment). Call it inside the caller's transaction: the item
+     * row is locked, the balance checked, a stock movement written. Throws FarmRuleError with a plain message when the
+     * item is on another farm or there is not enough. Returns [item row, new balance, unit cost or null].
+     */
+    protected function takeStock(array $user, int $farmId, int $itemId, float $qty, string $date, string $note): array {
+        $st = $this->db->prepare('SELECT * FROM inventory_items WHERE id = ? FOR UPDATE');
+        $st->execute([$itemId]);
+        $item = $st->fetch();
+        if (!$item || (int)$item['farm_id'] !== $farmId) throw new FarmRuleError('That stock item belongs to a different farm.');
+        if ($qty <= 0) throw new FarmRuleError('How much of ' . $item['item_name'] . ' was used? Give a quantity above zero.');
+        $have = (float)$item['quantity'];
+        if ($qty > $have + 1e-9) throw new FarmRuleError("Only {$have} {$item['unit']} of {$item['item_name']} is in stock, so {$qty} {$item['unit']} cannot be taken out.");
+        $new = round($have - $qty, 2);
+        $this->db->prepare('UPDATE inventory_items SET quantity = ? WHERE id = ?')->execute([$new, $itemId]);
+        $this->db->prepare("INSERT INTO stock_movements (item_id, type, quantity, note, date, created_by) VALUES (?, 'stock_out', ?, ?, ?, ?)")
+            ->execute([$itemId, $qty, mb_substr($note, 0, 255), $date, $user['id']]);
+        $c = $this->db->prepare('SELECT unit_cost FROM inventory_costs WHERE item_id = ?');
+        $c->execute([$itemId]);
+        $cost = $c->fetchColumn();
+        return [$item, $new, $cost !== false && $cost !== null ? (float)$cost : null];
+    }
+
+    /** After the transaction that took stock commits: tell the people who reorder when an item has fallen to its reorder level. */
+    protected function lowStockCheck(int $farmId, array $item, float $newQty): void {
+        if ($newQty <= (float)$item['reorder_level']) {
+            $this->notifyFarm($farmId, 'inventory', "Low Stock Alert: {$item['item_name']} balance is at {$newQty} {$item['unit']} (reorder level: {$item['reorder_level']})", ['farm_owner', 'manager']);
+        }
+    }
+
     protected function notifyFarm(int $farmId, string $type, string $message, array $roles = ['farm_owner', 'manager']): void {
         $in = implode(',', array_fill(0, count($roles), '?'));
         $stmt = $this->db->prepare("

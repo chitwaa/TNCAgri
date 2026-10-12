@@ -38,8 +38,10 @@ class PestDiseaseController extends BaseController {
     private function reportSelect(): string {
         return "
             SELECT p.*, f.name as field_name, f.size_hectares, fm.name as farm_name, a.tag_number as animal_tag,
-                   (SELECT ph.id FROM photos ph WHERE ph.report_id = p.id ORDER BY ph.id DESC LIMIT 1) AS photo_id
+                   (SELECT ph.id FROM photos ph WHERE ph.report_id = p.id ORDER BY ph.id DESC LIMIT 1) AS photo_id,
+                   ii.item_name AS product_name, ii.unit AS product_unit
             FROM pest_disease_reports p
+            LEFT JOIN inventory_items ii ON ii.id = p.item_id
             LEFT JOIN fields f ON p.field_id = f.id
             LEFT JOIN farms fm ON f.farm_id = fm.id
             LEFT JOIN animals a ON p.animal_id = a.id
@@ -224,6 +226,18 @@ class PestDiseaseController extends BaseController {
         $link->execute([(int)$this->db->lastInsertId(), $reportId]);
     }
 
+    /** The stock item and quantity a treatment used, when one was given: [item id, quantity] or [null, null]. */
+    private function productUsed(array $user, array $body): array {
+        if (empty($body['item_id'])) return [null, null];
+        if (!RBAC::allows($user['role'], 'inventory', 'stock_movement')) {
+            $this->sendError('FORBIDDEN', 'Your role cannot take stock out of inventory. Save the report without the product, or ask a manager.', 403);
+        }
+        $qty = isset($body['quantity_used']) && is_numeric($body['quantity_used']) ? (float)$body['quantity_used'] : 0.0;
+        if ($qty <= 0) $this->sendError('VALIDATION_ERROR', 'How much of the product was used? Enter the quantity.', 400);
+        $this->guard($user, 'item', (int)$body['item_id']);
+        return [(int)$body['item_id'], round($qty, 2)];
+    }
+
     /** Default follow-up date from the knowledge base when the caller asks for one without choosing a date. */
     private function defaultFollowup(string $name, string $from): ?string {
         $kb = $this->matchKnowledge($name);
@@ -255,12 +269,32 @@ class PestDiseaseController extends BaseController {
             'treatment_cost' => 0, 'followup_date' => null, 'outcome' => null,
         ], $f);
 
+        // The product used for the treatment comes out of stock with the report, or neither is saved
+        [$itemId, $qtyUsed] = $this->productUsed($user, $body);
+        $farmOfReport = $this->farmIdFor($fieldId ? (int)$fieldId : null, $animalId ? (int)$animalId : null);
+        if ($itemId) { $row['item_id'] = $itemId; $row['quantity_used'] = $qtyUsed; }
+        $stockItem = null; $stockLeft = null;
+
         $cols = array_keys($row);
-        $stmt = $this->db->prepare(
-            "INSERT INTO pest_disease_reports (" . implode(', ', $cols) . ") VALUES (" . implode(', ', array_fill(0, count($cols), '?')) . ")"
-        );
-        $stmt->execute(array_values($row));
-        $id = (int)$this->db->lastInsertId();
+        $this->db->beginTransaction();
+        try {
+            $stmt = $this->db->prepare(
+                "INSERT INTO pest_disease_reports (" . implode(', ', $cols) . ") VALUES (" . implode(', ', array_fill(0, count($cols), '?')) . ")"
+            );
+            $stmt->execute(array_values($row));
+            $id = (int)$this->db->lastInsertId();
+            if ($itemId) {
+                [$stockItem, $stockLeft] = $this->takeStock($user, (int)$farmOfReport, $itemId, $qtyUsed, $row['treatment_date'] ?: $row['date'], "Used to treat {$row['name']} (report #{$id})");
+            }
+            $this->db->commit();
+        } catch (FarmRuleError $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            $this->sendError('INSUFFICIENT_STOCK', $e->getMessage(), 400);
+        } catch (Exception $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            $this->sendError('REPORT_FAILED', 'The report could not be saved: ' . $e->getMessage(), 500);
+        }
+        if ($stockItem) $this->lowStockCheck((int)$farmOfReport, $stockItem, $stockLeft);
 
         if (!empty($body['record_expense'])) {
             $this->syncExpense($id, $user, true);
@@ -308,11 +342,34 @@ class PestDiseaseController extends BaseController {
             $this->sendError('VALIDATION_ERROR', 'Report must target either a field or an animal.', 400);
         }
 
-        if (!empty($f)) {
-            $sets = implode(', ', array_map(function ($c) { return "{$c} = ?"; }, array_keys($f)));
-            $stmt = $this->db->prepare("UPDATE pest_disease_reports SET {$sets} WHERE id = ?");
-            $stmt->execute(array_merge(array_values($f), [$id]));
+        [$itemId, $qtyUsed] = $this->productUsed($user, $body);
+        if ($itemId && !empty($existing['item_id'])) {
+            $this->sendError('VALIDATION_ERROR', 'The product for this treatment was already taken out of stock. Correct the quantity on the Inventory page.', 400);
         }
+        if ($itemId) { $f['item_id'] = $itemId; $f['quantity_used'] = $qtyUsed; }
+        $stockItem = null; $stockLeft = null;
+        $farmOfReport = $this->farmIdFor($newField ? (int)$newField : null, $newAnimal ? (int)$newAnimal : null);
+
+        if (!empty($f)) {
+            $this->db->beginTransaction();
+            try {
+                $sets = implode(', ', array_map(function ($c) { return "{$c} = ?"; }, array_keys($f)));
+                $stmt = $this->db->prepare("UPDATE pest_disease_reports SET {$sets} WHERE id = ?");
+                $stmt->execute(array_merge(array_values($f), [$id]));
+                if ($itemId) {
+                    $when = $f['treatment_date'] ?? $existing['treatment_date'] ?? $existing['date'];
+                    [$stockItem, $stockLeft] = $this->takeStock($user, (int)$farmOfReport, $itemId, $qtyUsed, $when, 'Used to treat ' . ($f['name'] ?? $existing['name']) . " (report #{$id})");
+                }
+                $this->db->commit();
+            } catch (FarmRuleError $e) {
+                if ($this->db->inTransaction()) $this->db->rollBack();
+                $this->sendError('INSUFFICIENT_STOCK', $e->getMessage(), 400);
+            } catch (Exception $e) {
+                if ($this->db->inTransaction()) $this->db->rollBack();
+                $this->sendError('REPORT_FAILED', 'The report could not be saved: ' . $e->getMessage(), 500);
+            }
+        }
+        if ($stockItem) $this->lowStockCheck((int)$farmOfReport, $stockItem, $stockLeft);
 
         if (array_key_exists('treatment_cost', $f) || array_key_exists('treatment_date', $f) || !empty($body['record_expense'])) {
             $this->syncExpense($id, $user, !empty($body['record_expense']));
