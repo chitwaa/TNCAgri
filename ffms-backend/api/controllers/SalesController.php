@@ -172,6 +172,15 @@ class SalesController extends BaseController {
         $unitPrice = (float)$body['unit_price'];
         $orderDate = $body['order_date'];
         $status = in_array($body['status'] ?? '', ['pending', 'paid', 'delivered']) ? $body['status'] : 'pending';
+        if ($qty <= 0) $this->sendError('VALIDATION_ERROR', 'The quantity must be more than zero.', 400);
+        // You can only sell what came off the field: the net harvest minus what earlier orders already took
+        if ($harvestId) {
+            $left = $this->harvestLeft($harvestId);
+            if ($left !== null && $qty > $left['available'] + 0.001) {
+                $this->sendError('NOT_ENOUGH_PRODUCE', 'Only ' . number_format($left['available'], 0) . ' kg of ' . $left['crop_name'] . ' from this harvest is left to sell (harvested ' . number_format($left['harvested'], 0)
+                    . ' kg, losses ' . number_format($left['losses'], 0) . ' kg, already sold ' . number_format($left['sold'], 0) . ' kg).', 400);
+            }
+        }
 
         $stmt = $this->db->prepare("
             INSERT INTO sales_orders (customer_id, farm_id, harvest_id, quantity_kg, unit_price, status, order_date)
@@ -179,6 +188,7 @@ class SalesController extends BaseController {
         ");
         $stmt->execute([$custId, $farmId, $harvestId, $qty, $unitPrice, $status, $orderDate]);
         $orderId = (int)$this->db->lastInsertId();
+        if ($status === 'delivered' && $harvestId) $this->releaseFromStore($harvestId, $qty, $orderDate);
 
         $this->syncFinanceIncomeIfPaid($orderId, $status, $qty * $unitPrice, $orderDate, $harvestId, $user['id']);
 
@@ -204,6 +214,11 @@ class SalesController extends BaseController {
 
         $stmt = $this->db->prepare("UPDATE sales_orders SET status = ? WHERE id = ?");
         $stmt->execute([$status, $id]);
+        $released = null;
+        // Delivered produce has left the farm: take it out of the store it was kept in
+        if ($status === 'delivered' && $order['status'] !== 'delivered' && !empty($order['harvest_id'])) {
+            $released = $this->releaseFromStore((int)$order['harvest_id'], (float)$order['quantity_kg'], date('Y-m-d'));
+        }
 
         $total = (float)$order['quantity_kg'] * (float)$order['unit_price'];
         $this->syncFinanceIncomeIfPaid($id, $status, $total, $order['order_date'], $order['harvest_id'], $user['id']);
@@ -211,6 +226,43 @@ class SalesController extends BaseController {
         $stmt = $this->db->prepare("SELECT * FROM sales_orders WHERE id = ?");
         $stmt->execute([$id]);
         $this->sendSuccess($stmt->fetch());
+    }
+
+    /** What is left of one harvest to sell: harvested minus losses minus every order already placed against it. */
+    private function harvestLeft(int $harvestId): ?array {
+        $st = $this->db->prepare("SELECT h.quantity_kg, COALESCE(h.losses_kg, 0) AS losses, c.crop_name,
+                COALESCE((SELECT SUM(so.quantity_kg) FROM sales_orders so WHERE so.harvest_id = h.id), 0) AS sold
+            FROM harvests h JOIN crops c ON c.id = h.crop_id WHERE h.id = ?");
+        $st->execute([$harvestId]);
+        $r = $st->fetch();
+        if (!$r) return null;
+        return ['harvested' => (float)$r['quantity_kg'], 'losses' => (float)$r['losses'], 'sold' => (float)$r['sold'], 'crop_name' => $r['crop_name'],
+                'available' => max(0, (float)$r['quantity_kg'] - (float)$r['losses'] - (float)$r['sold'])];
+    }
+
+    /**
+     * Take delivered produce out of storage, oldest stock first. A store row that is only partly used is split, so the
+     * part that left keeps its own dated record (storage duration stays honest) and the rest stays in store.
+     * Returns the kilograms released (0 when the harvest was never put in a store).
+     */
+    private function releaseFromStore(int $harvestId, float $kg, string $date): float {
+        $st = $this->db->prepare('SELECT id, warehouse_id, quantity_kg, date_in, spoilage_kg FROM warehouse_stock WHERE harvest_id = ? AND date_out IS NULL ORDER BY date_in ASC, id ASC');
+        $st->execute([$harvestId]);
+        $left = $kg; $done = 0.0;
+        foreach ($st->fetchAll() as $r) {
+            if ($left <= 0.0001) break;
+            $have = (float)$r['quantity_kg'];
+            if ($have <= $left + 0.0001) {
+                $this->db->prepare('UPDATE warehouse_stock SET date_out = ? WHERE id = ?')->execute([$date, $r['id']]);
+                $left -= $have; $done += $have;
+            } else {
+                $this->db->prepare('UPDATE warehouse_stock SET quantity_kg = ? WHERE id = ?')->execute([round($have - $left, 2), $r['id']]);
+                $this->db->prepare('INSERT INTO warehouse_stock (warehouse_id, harvest_id, quantity_kg, date_in, date_out, spoilage_kg) VALUES (?, ?, ?, ?, ?, 0)')
+                    ->execute([$r['warehouse_id'], $harvestId, round($left, 2), $r['date_in'], $date]);
+                $done += $left; $left = 0;
+            }
+        }
+        return round($done, 2);
     }
 
     private function syncFinanceIncomeIfPaid(int $orderId, string $status, float $amount, string $date, ?int $harvestId, int $userId): void {

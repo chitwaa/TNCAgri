@@ -8,10 +8,33 @@ Photograph a sick plant or animal, and TNC Agri suggests which pest or disease i
 1. Choose what the photo is of: a field/crop, or an animal.
 2. **Take photo** (opens the phone camera) or **Choose from gallery**. The phone shrinks the photo to 1280 px before sending and warns if it looks blurry or dark.
 3. **Analyse.** In 5 to 10 seconds you see what the AI can see, up to three possible problems with a confidence level (low, medium or high), a reason for each, and **What to look for** (from your pest knowledge base) so you can compare with the real plant.
-4. Pick the right one, adjust the severity, and press **Create report from this**. The normal report form opens pre-filled (field or animal, type, name, severity, date and a note) together with the knowledge base's treatment advice. The photo is attached when you save.
+4. Pick the right one, adjust the severity, then either:
+   - **Make a full plan** (see below), or
+   - **Just the report**: the normal report form opens pre-filled (field or animal, type, name, severity, date and a note)
+     together with the knowledge base's treatment advice. The photo is attached when you save.
 5. Reports with a photo show a camera button in the table. It opens the photo with what the AI said at the time.
 
 If the AI is off, busy or out of quota, the photo is still saved and **Record by hand** opens a blank report with the photo attached.
+
+## From a photo to a full plan
+
+**Make a full plan** (`POST /vision/plan`, `services/ActionPlans.php`) turns the diagnosis into the work that follows,
+prepared as one plan you adjust and confirm in one go:
+
+1. **Record the problem**: the report with the photo attached, the treatment the knowledge base recommends for this
+   severity (the same order as Pests > Advice), and a follow-up check after the knowledge base's interval.
+2. **Issue the product from stock**: a product the farm actually has that is commonly registered for this problem (the one
+   used for it before on this farm comes first). The quantity is only suggested from **this farm's own earlier use on a
+   similar area** ("same rate as your last 3 uses, about 2.5 kg/ha over 3.5 ha"); with no history the field is left for
+   you to fill in from the label. A dose is never invented.
+3. **Buy what is short**: a purchase order to the supplier and at the price last paid, or a reminder when there is no earlier order.
+4. **Book the spraying day**: the next day the forecast is dry and calm enough (under 1 mm rain, 40% chance, 20 km/h wind).
+5. **Assign it**: choose who does it (or leave it empty to skip the step).
+6. **Call an expert** when the check flagged the case as serious.
+
+Steps your role may not do are left out (an agronomist's plan has no task step) or become a reminder for whoever can.
+Confirming runs each step through the normal controllers and stops at the first that cannot be done; the steps already
+done stay done. A plan waits in **Ready for you** for three days.
 
 ## Why you can trust it (and where you shouldn't)
 - **It can only name problems from your pest knowledge base** (15 pests and diseases today). Anything else the AI returns is dropped by the server, so it cannot invent a disease. If nothing fits it says so.
@@ -40,7 +63,10 @@ If the AI is off, busy or out of quota, the photo is still saved and **Record by
 ## Tests
 `php tests/vision_logic_test.php` (answer cleaning: invented names dropped, duplicates merged, bad values repaired; farm isolation) and `python tests/vision_api_test.py` (22 checks against the live API and Gemini: bad uploads, permissions, injection, image access, linking). The browser flow (capture, preview, result, pre-fill, save, link, view, phone layout) was checked by hand.
 
-**Known limit:** the automated tests use drawn images, which the AI correctly treats as "not a real plant", so a positive diagnosis on a genuine photo needs a manual try with a real leaf.
+**Real photos:** `php tests/vision_eval.php` runs a labelled set of real photos (`tests/vision_eval/photos/<problem>/`,
+see the README there) through the same analysis and reports top-1 and top-3 accuracy, false alarms on healthy leaves and
+confidence calibration in `tests/vision_eval_results.md`. The plan service itself is covered by
+`php tests/living_system_test.php` (stock, earlier rate, role-based steps, confirming the whole plan).
 
 ## Ideas for later
 Reading meters, scales and receipts; QR labels on fields and animals; weekly crop-growth photos (canopy cover); herd counts. Same pipeline: photo, AI proposal, person confirms.

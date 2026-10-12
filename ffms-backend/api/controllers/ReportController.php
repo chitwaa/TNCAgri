@@ -479,16 +479,20 @@ class ReportController extends BaseController {
                    COALESCE((SELECT SUM(so.quantity_kg * so.unit_price) FROM sales_orders so JOIN harvests h ON so.harvest_id = h.id
                              WHERE h.crop_id = c.id AND so.order_date BETWEEN ? AND ? AND so.status IN ('paid','delivered')), 0) AS revenue,
                    COALESCE((SELECT SUM(t.amount) FROM finance_transactions t
-                             WHERE t.crop_id = c.id AND t.type = 'expense' AND t.date BETWEEN ? AND ?), 0) AS cost
+                             WHERE t.crop_id = c.id AND t.type = 'expense' AND t.date BETWEEN ? AND ?), 0) AS direct_cost,
+                   COALESCE((SELECT SUM(a.cost) FROM crop_activities a WHERE a.crop_id = c.id AND a.cost IS NOT NULL AND a.date BETWEEN ? AND ?), 0) AS inputs_used
             FROM crops c
             JOIN fields f ON c.field_id = f.id
             WHERE {$cond}
             ORDER BY revenue DESC
         ");
-        $stmt->execute([$from, $to, $from, $to, $from, $to]);
+        $stmt->execute([$from, $to, $from, $to, $from, $to, $from, $to]);
         $rows = $stmt->fetchAll();
         $tRev = 0.0; $tCost = 0.0;
         foreach ($rows as &$r) {
+            // A crop's cost: expenses tagged to it, plus the stock it used (sprays, fertiliser) at its recorded unit cost.
+            // Stock is bought for the whole farm, so its purchase is not tagged to a crop; what each crop used is counted here.
+            $r['cost'] = round((float)$r['direct_cost'] + (float)$r['inputs_used'], 2);
             $r['profit'] = (float)$r['revenue'] - (float)$r['cost'];
             $ha = (float)$r['size_hectares'];
             $kg = (float)$r['harvested_kg'];

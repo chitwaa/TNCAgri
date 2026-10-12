@@ -43,8 +43,12 @@
                 <div class="form-group"><label>Customer *</label><select id="orderCustomer" required data-searchable data-search-placeholder="Search customers by name or phone…"><option value="">Select…</option></select></div>
                 <div class="form-group"><label>Order Date *</label><input type="date" id="orderDate" required></div>
             </div>
+            <div class="form-group" id="orderHarvestRow"><label>From which harvest</label>
+                <select id="orderHarvest" data-searchable data-search-placeholder="Search harvests by crop or field…"><option value="">Not linked to a harvest</option></select>
+                <small class="field-hint">Linking it checks the produce exists, books the income to that crop, and takes it out of the store when delivered.</small>
+            </div>
             <div class="form-row-2">
-                <div class="form-group"><label>Quantity (kg) *</label><input type="number" step="0.01" id="orderQty" required></div>
+                <div class="form-group"><label>Quantity (kg) *</label><input type="number" step="0.01" id="orderQty" required><small class="field-hint" id="orderQtyHint"></small></div>
                 <div class="form-group"><label>Unit Price *</label><input type="number" step="0.01" id="orderPrice" required></div>
             </div>
             <div class="form-group"><label>Status</label>

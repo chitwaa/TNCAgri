@@ -23,6 +23,21 @@
         }).catch(function () {});
     }
 
+    // Stores with the room left in each, for "put it straight into a store"
+    var stores = [];
+    function loadStores() {
+        if (!p.can("warehouse_stock", "create")) { document.getElementById("harvestStoreRow").style.display = "none"; return; }
+        FFMS.api.get("/warehouses").then(function (list) {
+            stores = list || [];
+            var sel = document.getElementById("harvestStore");
+            sel.innerHTML = "<option value=''>Not now</option>" + stores.map(function (w) {
+                var cap = parseFloat(w.capacity_kg), used = parseFloat(w.current_stored_kg || 0);
+                var free = isNaN(cap) ? null : Math.max(0, cap - (isNaN(used) ? 0 : used));
+                return "<option value='" + w.id + "' data-farm='" + (w.farm_id || "") + "'>" + p.escHtml(w.name) + (w.type === "cold" ? " (cold)" : "") + (free != null ? " — " + Math.round(free).toLocaleString() + " kg free" : "") + "</option>";
+            }).join("");
+        }).catch(function () {});
+    }
+
     function loadHarvests() {
         var farmId = localStorage.getItem("ffms_farm_id") || sessionStorage.getItem("ffms_farm_id");
         var qs = farmId ? "?farm_id=" + farmId : "";
@@ -64,7 +79,8 @@
                 "<td>" + parseFloat(h.quantity_kg).toLocaleString() + "</td>" +
                 "<td>" + p.escHtml(h.grade||"—") + "</td>" +
                 "<td>" + parseFloat(h.losses_kg||0).toLocaleString() + "</td>" +
-                "<td>" + p.escHtml(h.storage_location||"—") + "</td>" +
+                "<td>" + (parseFloat(h.in_store_kg) > 0 ? "<strong>" + parseFloat(h.in_store_kg).toLocaleString() + " kg</strong> in " + p.escHtml(h.store_name || "store") : p.escHtml(h.storage_location || "—")) +
+                    "<div class='cell-sub'>" + (parseFloat(h.sold_kg) > 0 ? Math.round(parseFloat(h.sold_kg)).toLocaleString() + " kg sold · " : "") + Math.round(parseFloat(h.available_kg || 0)).toLocaleString() + " kg left to sell</div></td>" +
                 actions + "</tr>";
         }).join("");
     }
@@ -73,6 +89,7 @@
         clearForm();
         document.getElementById("harvestDate").value = new Date().toISOString().split("T")[0];
         document.getElementById("harvestModalTitle").textContent = "Record Harvest";
+        setMode(false);
         p.openModal("harvestModal");
     });
 
@@ -86,6 +103,7 @@
         document.getElementById("harvestGrade").value   = h.grade || "";
         document.getElementById("harvestStorage").value = h.storage_location || "";
         document.getElementById("harvestModalTitle").textContent = "Edit Harvest";
+        setMode(true);
         p.openModal("harvestModal");
     };
 
@@ -100,9 +118,17 @@
             grade:            document.getElementById("harvestGrade").value.trim() || "Grade A",
             storage_location: document.getElementById("harvestStorage").value.trim() || "Warehouse"
         };
+        if (!id) {
+            var w = document.getElementById("harvestStore").value;
+            if (w) payload.warehouse_id = parseInt(w, 10);
+            payload.final = !document.getElementById("harvestMore").checked;
+        }
         var req = id ? FFMS.api.put("/harvests/" + id, payload) : FFMS.api.post("/harvests", payload);
-        req.then(function () {
-            p.closeModal("harvestModal"); p.showAlert("pageAlert","Harvest saved.","success"); loadHarvests();
+        req.then(function (h) {
+            var msg = "Harvest saved.";
+            if (h && h.stored) msg += " " + Number(h.stored.kg).toLocaleString() + " kg went into " + h.stored.warehouse + (h.stored.free_after_kg != null ? " (" + Math.round(h.stored.free_after_kg).toLocaleString() + " kg free now)" : "") + ".";
+            if (h && h.crop_closed === false) msg += " The crop stays growing for the next pick.";
+            p.closeModal("harvestModal"); p.showAlert("pageAlert", msg, "success"); loadHarvests(); loadStores();
         }).catch(function (err) { p.showAlert("pageAlert", err.message, "error"); });
     });
 
@@ -114,9 +140,18 @@
         });
     };
 
+    /** A new harvest can go straight into a store; an edit only corrects the record. */
+    function setMode(editing) {
+        document.getElementById("harvestStoreRow").style.display = editing || !p.can("warehouse_stock", "create") ? "none" : "";
+        document.getElementById("harvestMoreRow").style.display = editing ? "none" : "";
+        document.getElementById("harvestStorageRow").style.display = editing ? "" : "none";
+    }
+
     function clearForm() {
         ["harvestId","harvestCropId","harvestDate","harvestQty","harvestGrade","harvestStorage"].forEach(function (i) { document.getElementById(i).value = ""; });
         document.getElementById("harvestLosses").value = "0";
+        document.getElementById("harvestStore").value = "";
+        document.getElementById("harvestMore").checked = false;
     }
 
     document.querySelectorAll("[data-close]").forEach(function (btn) {
@@ -124,5 +159,6 @@
     });
 
     loadCropsDropdown();
+    loadStores();
     loadHarvests();
 })();

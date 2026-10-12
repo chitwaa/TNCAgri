@@ -96,12 +96,15 @@ class VisionController extends BaseController {
 
     // ── The AI step ──────────────────────────────────────────────────────────
 
-    private function analyse(string $bin, ?int $fieldId, ?int $animalId, string $note): array {
+    /** $context replaces the field/animal description (used by tests/vision_eval.php to describe a test photo's crop). */
+    private function analyse(string $bin, ?int $fieldId, ?int $animalId, string $note, ?string $context = null): array {
         $kb = $this->db->query('SELECT id, name, type, affects, symptoms FROM pest_knowledge_base ORDER BY type, name')->fetchAll();
         $lines = [];
         foreach ($kb as $k) $lines[] = "- {$k['name']} ({$k['type']}; affects: {$k['affects']}): " . mb_substr((string)$k['symptoms'], 0, 260);
 
-        if ($fieldId) {
+        if ($context !== null) {
+            $ctx = $context;
+        } elseif ($fieldId) {
             $st = $this->db->prepare("SELECT crop_name, variety, planting_date, status FROM crops WHERE field_id = ? AND status IN ('growing','planned') ORDER BY planting_date DESC LIMIT 4");
             $st->execute([$fieldId]);
             $crops = $st->fetchAll();
@@ -208,6 +211,23 @@ class VisionController extends BaseController {
         $rows = $st->fetchAll();
         foreach ($rows as &$r) $r['analysis'] = $r['analysis'] ? json_decode($r['analysis'], true) : null;
         $this->sendSuccess($rows);
+    }
+
+    /**
+     * POST /vision/plan {photo_id, kb_id, severity}: turn a diagnosis the person picked into a full plan of prepared work
+     * (record it, issue the product, buy what is short, book the spraying day, assign someone). Nothing is saved until
+     * they confirm the plan. See services/ActionPlans.php.
+     */
+    public function plan(): void {
+        $user = Middleware::authorize('photos', 'analyze');
+        $b = $this->getJsonBody();
+        $photoId = (int)($b['photo_id'] ?? 0);
+        $kbId = (int)($b['kb_id'] ?? 0);
+        if (!$photoId || !$kbId) $this->sendError('VALIDATION_ERROR', 'Choose the photo and the problem it shows.', 400);
+        $this->guard($user, 'photo', $photoId);
+        require_once __DIR__ . '/../services/ActionPlans.php';
+        try { $this->sendSuccess(ActionPlans::fromPhoto($user, $photoId, $kbId, (string)($b['severity'] ?? 'medium')), 201); }
+        catch (RuntimeException $e) { $this->sendError('PLAN_FAILED', $e->getMessage(), 400); }
     }
 
     public function link(int $id): void {

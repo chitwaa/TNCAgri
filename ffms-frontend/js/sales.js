@@ -52,7 +52,9 @@
     }
 
     document.getElementById("btnAddOrder").addEventListener("click", function () {
-        clearOrderForm(); document.getElementById("orderDate").value = new Date().toISOString().split("T")[0]; document.getElementById("orderModalTitle").textContent = "New Sales Order"; populateCustomersDropdown(null); p.openModal("orderModal");
+        clearOrderForm(); document.getElementById("orderDate").value = new Date().toISOString().split("T")[0]; document.getElementById("orderModalTitle").textContent = "New Sales Order"; populateCustomersDropdown(null);
+        document.getElementById("orderHarvestRow").style.display = p.can("harvests", "list") ? "" : "none"; document.getElementById("orderHarvest").value = ""; document.getElementById("orderQtyHint").textContent = "";
+        p.openModal("orderModal");
     });
 
     window.editOrder = function (id) {
@@ -63,6 +65,7 @@
         document.getElementById("orderPrice").value      = o.unit_price;
         document.getElementById("orderStatusSel").value  = o.status;
         document.getElementById("orderModalTitle").textContent = "Edit Sales Order";
+        document.getElementById("orderHarvestRow").style.display = "none"; document.getElementById("orderQtyHint").textContent = "";
         populateCustomersDropdown(o.customer_id);
         p.openModal("orderModal");
     };
@@ -87,6 +90,8 @@
         e.preventDefault();
         var id = document.getElementById("orderId").value;
         var payload = { customer_id:parseInt(document.getElementById("orderCustomer").value), order_date:document.getElementById("orderDate").value, quantity_kg:parseFloat(document.getElementById("orderQty").value), unit_price:parseFloat(document.getElementById("orderPrice").value), status:document.getElementById("orderStatusSel").value };
+        var hv = document.getElementById("orderHarvest").value;
+        if (!id && hv) payload.harvest_id = parseInt(hv, 10);
         var req = id ? FFMS.api.put("/sales-orders/"+id, payload) : FFMS.api.post("/sales-orders", payload);
         req.then(function () { p.closeModal("orderModal"); p.showAlert("pageAlert","Order saved.","success"); loadOrders(); }).catch(function (err) { p.showAlert("pageAlert",err.message,"error"); });
     });
@@ -160,4 +165,32 @@
 
     loadOrders();
     loadCustomers();
+
+    // ── Selling from a harvest: only what is left can be sold ──────────────────
+    var harvestLeft = {};
+    function loadHarvestsForSale() {
+        if (!p.can("harvests", "list")) { document.getElementById("orderHarvestRow").style.display = "none"; return; }
+        FFMS.api.get("/harvests").then(function (list) {
+            var sel = document.getElementById("orderHarvest");
+            sel.innerHTML = "<option value=''>Not linked to a harvest</option>";
+            (list || []).filter(function (h) { return parseFloat(h.available_kg) > 0; }).forEach(function (h) {
+                harvestLeft[h.id] = parseFloat(h.available_kg);
+                var o = document.createElement("option");
+                o.value = h.id;
+                o.textContent = h.crop_name + " — " + p.fmtDate(h.harvest_date) + " — " + Math.round(h.available_kg).toLocaleString() + " kg left";
+                o.setAttribute("data-meta", (h.field_name || "") + (parseFloat(h.in_store_kg) > 0 ? " · " + Math.round(h.in_store_kg).toLocaleString() + " kg in " + (h.store_name || "store") : ""));
+                sel.appendChild(o);
+            });
+        }).catch(function () {});
+    }
+    function qtyHint() {
+        var hv = document.getElementById("orderHarvest").value, q = parseFloat(document.getElementById("orderQty").value) || 0, el = document.getElementById("orderQtyHint");
+        if (!hv || harvestLeft[hv] == null) { el.textContent = ""; el.style.color = ""; return; }
+        el.textContent = Math.round(harvestLeft[hv]).toLocaleString() + " kg of this harvest is left to sell" + (q > harvestLeft[hv] ? " — this is more than that" : "");
+        el.style.color = q > harvestLeft[hv] ? "var(--danger)" : "";
+    }
+    document.getElementById("orderHarvest").addEventListener("change", qtyHint);
+    document.getElementById("orderQty").addEventListener("input", qtyHint);
+    document.getElementById("orderForm").addEventListener("submit", function () { setTimeout(loadHarvestsForSale, 1200); });
+    loadHarvestsForSale();
 })();

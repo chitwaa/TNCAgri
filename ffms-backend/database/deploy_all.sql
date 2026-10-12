@@ -196,20 +196,30 @@ DROP TABLE IF EXISTS `assistant_actions`;
 /*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `assistant_actions` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
-  `user_id` int(11) NOT NULL,
-  `conversation_id` int(11) NOT NULL,
+  `user_id` int(11) DEFAULT NULL,
+  `conversation_id` int(11) DEFAULT NULL,
   `message_id` int(11) DEFAULT NULL,
+  `farm_id` int(11) DEFAULT NULL,
+  `source` varchar(20) NOT NULL DEFAULT 'sprout',
+  `plan_id` int(11) DEFAULT NULL,
+  `dedupe_key` varchar(160) DEFAULT NULL,
   `action` varchar(40) NOT NULL,
   `title` varchar(160) NOT NULL,
   `args` mediumtext NOT NULL,
   `preview` mediumtext NOT NULL,
+  `reason` varchar(600) DEFAULT NULL,
   `status` varchar(12) NOT NULL DEFAULT 'pending',
   `result` mediumtext DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `expires_at` datetime DEFAULT NULL,
   `decided_at` datetime DEFAULT NULL,
+  `decided_by` int(11) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_aa_conversation` (`conversation_id`),
-  KEY `idx_aa_user_status` (`user_id`,`status`)
+  KEY `idx_aa_user_status` (`user_id`,`status`),
+  KEY `idx_aa_farm_status` (`farm_id`,`status`),
+  KEY `idx_aa_dedupe` (`dedupe_key`),
+  KEY `idx_aa_plan` (`plan_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `assistant_briefings`;
@@ -284,9 +294,49 @@ CREATE TABLE `audit_logs` (
   `ip_address` varchar(45) DEFAULT NULL,
   `timestamp` datetime NOT NULL DEFAULT current_timestamp(),
   `details` varchar(255) DEFAULT NULL,
+  `prev_hash` char(64) DEFAULT NULL,
+  `row_hash` char(64) DEFAULT NULL,
   PRIMARY KEY (`id`),
-  KEY `idx_audit_logs_user` (`user_id`),
-  CONSTRAINT `audit_logs_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
+  KEY `idx_audit_logs_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `autopilot_events`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `autopilot_events` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `run_id` int(11) DEFAULT NULL,
+  `farm_id` int(11) DEFAULT NULL,
+  `job` varchar(40) NOT NULL,
+  `kind` varchar(12) NOT NULL DEFAULT 'info',
+  `title` varchar(220) NOT NULL,
+  `detail` text DEFAULT NULL,
+  `ref_type` varchar(30) DEFAULT NULL,
+  `ref_id` int(11) DEFAULT NULL,
+  `payload` mediumtext DEFAULT NULL,
+  `undone_at` datetime DEFAULT NULL,
+  `undone_by` int(11) DEFAULT NULL,
+  `dedupe_key` varchar(160) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_ae_farm_time` (`farm_id`,`created_at`),
+  KEY `idx_ae_run` (`run_id`),
+  KEY `idx_ae_dedupe` (`dedupe_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `autopilot_runs`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `autopilot_runs` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `trigger_kind` varchar(20) NOT NULL DEFAULT 'scheduler',
+  `triggered_by` int(11) DEFAULT NULL,
+  `started_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `finished_at` datetime DEFAULT NULL,
+  `status` varchar(12) NOT NULL DEFAULT 'running',
+  `summary` mediumtext DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_ar_started` (`started_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `budgets`;
@@ -504,6 +554,7 @@ CREATE TABLE `equipment` (
   `type` varchar(100) DEFAULT NULL,
   `purchase_date` date DEFAULT NULL,
   `fuel_type` varchar(50) DEFAULT NULL,
+  `service_interval_hours` decimal(8,1) DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   KEY `farm_id` (`farm_id`),
@@ -841,6 +892,8 @@ CREATE TABLE `irrigation_schedules` (
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `event_id` int(11) DEFAULT NULL,
   `applied_mm` decimal(7,2) DEFAULT NULL,
+  `postponed_from` date DEFAULT NULL,
+  `auto_note` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `system_id` (`system_id`),
   CONSTRAINT `irrigation_schedules_ibfk_1` FOREIGN KEY (`system_id`) REFERENCES `irrigation_systems` (`id`) ON DELETE CASCADE
@@ -1043,6 +1096,8 @@ CREATE TABLE `pest_disease_reports` (
   `followup_checked_at` datetime DEFAULT NULL,
   `effectiveness` varchar(20) DEFAULT NULL,
   `crop_id` int(11) DEFAULT NULL,
+  `item_id` int(11) DEFAULT NULL,
+  `quantity_used` decimal(12,2) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `field_id` (`field_id`),
   KEY `animal_id` (`animal_id`),

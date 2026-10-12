@@ -63,4 +63,23 @@
     });
 
     load();
+
+    // ── Tamper evidence: walk the hash chain on the server ─────────────────────
+    function verify() {
+        var box = document.getElementById("auditIntegrity"), btn = document.getElementById("btnVerify");
+        btn.disabled = true; box.style.display = ""; box.className = "wx-banner"; box.textContent = "Checking every entry…";
+        FFMS.api.get("/audit-logs/verify").then(function (v) {
+            if (v.intact) {
+                box.className = "wx-banner ok";
+                box.innerHTML = "<strong>Intact.</strong> All " + Number(v.checked).toLocaleString() + " entries are exactly as they were written and none is missing" +
+                    (v.anchor ? " (anchored daily, last at entry #" + v.anchor.id + ", " + esc(v.anchor.at) + ")" : "") + ". Checked " + esc(v.checked_at) + ".";
+            } else {
+                box.className = "wx-banner warn";
+                box.innerHTML = "<strong>Problem found.</strong> " + esc(v.problem.message) + " Entries before it check out (" + Number(v.checked).toLocaleString() + "). Keep a backup and find out who had database access.";
+            }
+        }).catch(function (e) { box.className = "wx-banner warn"; box.textContent = e.message; })
+          .then(function () { btn.disabled = false; });
+    }
+    var vb = document.getElementById("btnVerify");
+    if (vb) { if (!p.can("audit_logs", "list")) vb.style.display = "none"; else vb.addEventListener("click", verify); }
 })();

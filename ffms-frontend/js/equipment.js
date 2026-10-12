@@ -51,6 +51,10 @@
                 maintCell = "<span class='" + cls + "'>" + p.fmtDate(eq.next_maintenance_date) +
                     (daysLeft <= 7 ? " (" + daysLeft + "d)" : "") + "</span>";
             }
+            if (eq.service_state) {
+                var svc = { ok: ["badge-green", Math.round(eq.hours_to_service) + " h to service"], soon: ["badge-yellow", "Service soon"], due: ["badge-red", "Service due"] }[eq.service_state];
+                maintCell += "<div><span class='badge " + svc[0] + "' title='" + Math.round(eq.hours_since_service) + " of " + Math.round(eq.service_interval_hours) + " hours since the last service'>" + svc[1] + "</span></div>";
+            }
             var actions = "<td class='actions'>";
             if (p.can("equipment_usage_logs", "create")) actions += "<button class='btn-secondary' onclick='openUsage(" + eq.id + ")'>Usage</button>";
             if (p.can("equipment_maintenance", "create")) actions += "<button class='btn-secondary' onclick='openMaint(" + eq.id + ")'>Maintenance</button>";
@@ -88,6 +92,7 @@
         document.getElementById("eqType").value         = eq.type || "";
         document.getElementById("eqFuel").value         = eq.fuel_type || "";
         document.getElementById("eqPurchaseDate").value = eq.purchase_date || "";
+        document.getElementById("eqInterval").value     = eq.service_interval_hours ? Math.round(eq.service_interval_hours) : "";
         document.getElementById("eqModalTitle").textContent = "Edit Equipment";
         p.openModal("eqModal");
     };
@@ -100,7 +105,8 @@
             name:          document.getElementById("eqName").value.trim(),
             type:          document.getElementById("eqType").value.trim() || null,
             fuel_type:     document.getElementById("eqFuel").value || null,
-            purchase_date: document.getElementById("eqPurchaseDate").value || null
+            purchase_date: document.getElementById("eqPurchaseDate").value || null,
+            service_interval_hours: document.getElementById("eqInterval").value || null
         };
         var req = id ? FFMS.api.put("/equipment/" + id, payload) : FFMS.api.post("/equipment", payload);
         req.then(function () {
@@ -120,7 +126,7 @@
     };
 
     function clearForm() {
-        ["eqId", "eqFarmId", "eqName", "eqType", "eqPurchaseDate"].forEach(function (i) {
+        ["eqId", "eqFarmId", "eqName", "eqType", "eqPurchaseDate", "eqInterval"].forEach(function (i) {
             document.getElementById(i).value = "";
         });
         document.getElementById("eqFuel").value = "";
@@ -173,8 +179,11 @@
             date: document.getElementById("usageDate").value,
             hours_used: parseFloat(document.getElementById("usageHours").value),
             fuel_consumed_liters: fuel ? parseFloat(fuel) : 0
-        }).then(function () {
-            p.closeModal("usageModal"); p.showAlert("pageAlert", "Usage logged.", "success"); loadEquipment();
+        }).then(function (u) {
+            var s = u && u.service, extra = "";
+            if (s && s.state === "due") extra = " Service is now due: " + Math.round(s.hours_since_service) + " of " + Math.round(s.interval) + " hours.";
+            else if (s && s.state === "soon") extra = " Service is coming up: " + Math.round(s.hours_since_service) + " of " + Math.round(s.interval) + " hours.";
+            p.closeModal("usageModal"); p.showAlert("pageAlert", "Usage logged." + extra, extra ? "warning" : "success"); loadEquipment();
         }).catch(function (err) { p.showAlert("pageAlert", err.message, "error"); });
     });
 

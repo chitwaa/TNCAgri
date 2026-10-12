@@ -10,9 +10,13 @@
 
 <div class="page-header" data-lead>
     <h2>Activity trail</h2>
-    <button class="btn-primary" id="btnBackup" data-can="backup:download"><?php echo ffmsIconSized('download', 16); ?>Download backup</button>
+    <div class="pt-actions">
+        <button class="btn-secondary" id="btnVerify"><?php echo ffmsIconSized('check', 16); ?>Verify integrity</button>
+        <button class="btn-primary" id="btnBackup" data-can="backup:download"><?php echo ffmsIconSized('download', 16); ?>Download backup</button>
+    </div>
 </div>
-<p class="modal-hint">Every sign-in, denied action, deletion, money movement and change to users or farm access is recorded here. The backup is a complete SQL copy of the database &mdash; store it somewhere safe, it contains password hashes.</p>
+<div class="wx-banner" id="auditIntegrity" style="display:none"></div>
+<p class="modal-hint">The trail is tamper-evident: every entry carries a fingerprint (SHA-256) of the entry before it, so changing or removing any entry breaks the chain, and <strong>Verify integrity</strong> shows where. Every sign-in, denied action, deletion, money movement and change to users or farm access is recorded here. The backup is a complete SQL copy of the database &mdash; store it somewhere safe, it contains password hashes.</p>
 
 <div class="search-bar">
     <input type="text" id="auditSearch" placeholder="Search action or details (e.g. DELETE, LOGIN_FAILED, farm name)…">

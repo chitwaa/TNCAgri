@@ -23,7 +23,8 @@ function getDbConnection(): PDO {
                 PDO::ATTR_TIMEOUT => DB_TIMEOUT,
                 // Same SQL mode on every server. The app was built and tested on MariaDB/XAMPP; a stock MySQL 8 host
                 // adds ONLY_FULL_GROUP_BY and NO_ZERO_DATE on top, which would reject queries that work locally.
-                PDO::MYSQL_ATTR_INIT_COMMAND => "SET SESSION sql_mode='STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'"
+                // ... and the same clock as PHP (config.php), so NOW() and date() never disagree about the day.
+                PDO::MYSQL_ATTR_INIT_COMMAND => "SET SESSION sql_mode='STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION', time_zone='" . (new DateTime())->format('P') . "'"
             ] + ffms_db_ssl_options());   // TLS to a hosted database (config.php); nothing is added for a local one
             return $pdo;
         } catch (PDOException $e) {

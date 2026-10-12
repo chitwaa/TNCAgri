@@ -36,6 +36,7 @@ function ffmsNav(): array {
         'Main' => [
             ['dashboard.php',     'Dashboard',          'dashboard',            'dashboard'],
             ['assistant.php',     'Sprout',             'assistant',            'sprout'],
+            ['autopilot.php',     'Autopilot',          'autopilot',            'autopilot'],
             ['notifications.php', 'Alerts',             'notifications',        'bell'],
             ['planning.php',      'Planning',           'land_use_plans',       'calendar'],
         ],
@@ -86,6 +87,7 @@ function ffmsNav(): array {
 function ffmsPageDescriptions(): array {
     return [
         'assistant.php'     => 'Ask about your farm in plain words. Answers come from your own records.',
+        'autopilot.php'     => 'What TNC Agri did on its own, and the work it prepared for you to confirm.',
         'advisor.php'       => 'Plain-language advice from your records and the weather forecast, with the reasoning behind each item.',
         'notifications.php' => 'Things that need your attention.',
         'farms.php'         => 'Your farms, their fields, team and map position.',
@@ -205,7 +207,7 @@ function ffmsFa(string $key, string $extra = ''): string {
         'pin'       => 'location-dot',   'chevdown'  => 'chevron-down',        'menu'      => 'bars',
         'moon'      => 'moon',           'sun'       => 'sun',                 'expand'    => 'expand',
         'user'      => 'user',           'leaf'      => 'leaf',               'power'     => 'power-off',
-        'chevup'    => 'chevron-up',    'whatif'    => 'sliders',
+        'chevup'    => 'chevron-up',    'whatif'    => 'sliders',       'autopilot' => 'robot',
     ];
     if (!isset($names[$key])) return ffmsIcon($key);
     return '<i class="' . ($extra !== '' ? $extra . ' ' : '') . 'fa-solid fa-' . $names[$key] . '" aria-hidden="true"></i>';
@@ -378,6 +380,7 @@ function layoutFooter(array $scripts = []): void {
 <script src="' . ffmsAsset('js/charts.js') . '"></script>
 <script src="' . ffmsAsset('js/sections.js') . '"></script>
 <script src="' . ffmsAsset('js/sprout.js') . '"></script>
+<script src="' . ffmsAsset('js/prepared.js') . '"></script>
 ';
     if ($scripts) {
         // Appended with async=false so they still run in order, one after the shared scripts above.

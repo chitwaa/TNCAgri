@@ -218,10 +218,28 @@
             ? "<section class='dash-row is-lists'>" + attentionCard(d) + cropsCard(d) + "</section>"
             : "<section class='dash-row is-one'>" + cropsCard(d) + "</section>";
 
-        root.innerHTML = "<div class='dash-stack'><div class='summary-row'>" + cells.join("") + "</div>" + first + second + "</div>";
+        root.innerHTML = "<div class='dash-stack'><div class='summary-row'>" + cells.join("") + "</div><div id='dashReady' hidden></div>" + first + second + "</div>";
         bindTasks();
         drawTrend(d);
         refreshWeather(d);
+        readyForYou();
+    }
+
+    /** Work the Autopilot (or a photo plan) prepared for this person: shown only when something is waiting. */
+    function readyForYou() {
+        var slot = document.getElementById("dashReady");
+        if (!slot || !FFMS.prepared || !p.can("autopilot", "view")) return;
+        FFMS.api.get("/autopilot").then(function (a) {
+            var groups = a.inbox || [], t = a.today || {};
+            var done = t.acted ? "<span>" + FFMS.icon("bolt", 13) + " " + t.acted + " done automatically today</span>" : "";
+            if (!groups.length && !t.acted) return;
+            var n = groups.reduce(function (k, g) { return k + g.cards.length; }, 0);
+            slot.hidden = false;
+            slot.innerHTML = "<section class='panel-card ready-strip'><div class='card-head'><h3>Ready for you" + (n ? " (" + n + ")" : "") + "</h3>" + done + "<a href='autopilot.php'>Open the Autopilot</a></div>" +
+                (groups.length ? FFMS.prepared.render(groups.slice(0, 3)) + (groups.length > 3 ? "<p class='panel-note' style='margin-top:8px'>" + (groups.length - 3) + " more on the <a href='autopilot.php'>Autopilot page</a>.</p>" : "")
+                               : "<div class='all-clear'>" + FFMS.icon("check", 18) + "<span>Nothing is waiting for you.</span></div>") + "</section>";
+            FFMS.prepared.mount(slot, {});
+        }).catch(function () {});
     }
 
     function bindTasks() {

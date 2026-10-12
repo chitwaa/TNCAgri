@@ -130,7 +130,7 @@ Legend: ✅ built · 🟡 partly built (note says what's missing) · ❌ not bui
 | Farm registration & profile | ✅ | |
 | Multiple farms and fields | ✅ | Farm switcher, per-farm teams |
 | GPS / map-based locations | ✅ | Click-to-place map picker (OpenStreetMap), coordinates stored on the farm |
-| Field size & boundaries | ✅ | Size stored; the farm boundary is drawn on the map |
+| Field size & boundaries | ✅ | **New:** farm and each field drawn on the map; field area measured from the drawing (corners outside the farm flagged); **Farm map** shows every field coloured by its state |
 | Soil type & soil-condition records | ✅ | **Planning > Soil tests**: pH, N/P/K, organic matter per field, with a plain-word pH reading |
 | Crop rotation & field history | ✅ | Field → **History** shows every crop grown and the rotation |
 | Land-use planning | ✅ | **Planning > Land use**: plan per field and season (crop, pasture, fallow ...) |
@@ -156,7 +156,7 @@ Legend: ✅ built · 🟡 partly built (note says what's missing) · ❌ not bui
 | Scheduling | ✅ | |
 | Water consumption & cost | ✅ | Irrigation report (litres, L/ha, cost) |
 | Pump / equipment monitoring | ✅ | **Machinery > Pump readings** (flow, pressure, hours) and **Faults** |
-| Weather-based recommendations | ✅ | **New:** the Advisor's daily soil-water balance says irrigate / hold / plan, with reasoning (see FFMS_Advisor.md) |
+| Weather-based recommendations | ✅ | The Advisor's daily soil-water balance says irrigate / hold / plan, with reasoning (see FFMS_Advisor.md). **New:** the Autopilot prepares today's watering with the volume worked out, and its **rain guard moves planned watering out of heavy rain** automatically (with Undo) |
 | Alerts for irrigation problems | ✅ | Irrigate-now advice plus equipment faults: the owner and manager are alerted the moment one is reported |
 
 ### 4. Livestock
@@ -184,7 +184,7 @@ Legend: ✅ built · 🟡 partly built (note says what's missing) · ❌ not bui
 |---|---|---|
 | Registration | ✅ | |
 | Allocation to fields / people | ✅ | **Machinery > Who has what** (workers see only their own) |
-| Maintenance schedules, reminders, repair history | ✅ | |
+| Maintenance schedules, reminders, repair history | ✅ | **New:** servicing by **hours run** as well as by date: a service interval per machine, a warning the moment logged hours reach 90%, and a prepared reminder from the Autopilot |
 | Fuel consumption & operating hours | ✅ | **New:** Usage dialog and running totals |
 | Depreciation | ✅ | **Machinery > Depreciation**: straight-line book value; finance roles only |
 
@@ -203,7 +203,7 @@ Legend: ✅ built · 🟡 partly built (note says what's missing) · ❌ not bui
 | Pest & disease database | ✅ | 15 entries, 28 treatments (general guidance; verify locally) |
 | Scouting, reporting | ✅ | **Agronomy > Scouting**: structured findings (sample point, plants checked and affected, severity, action) with incidence worked out, an "act now" flag, alerts to the owner, manager and agronomist, and one-click spray reminders |
 | Recommended control measures | ✅ | Severity-aware, with your own history and costs |
-| Chemical application records | ✅ | |
+| Chemical application records | ✅ | **New:** the product used in a spray or treatment comes out of stock in the same transaction, with its cost kept against the crop |
 | Treatment effectiveness | ✅ | |
 | Outbreak alerts | ✅ | High severity notifies owner, managers, agronomists |
 
@@ -221,7 +221,7 @@ Legend: ✅ built · 🟡 partly built (note says what's missing) · ❌ not bui
 |---|---|---|
 | Quantities, field-by-field yield, grade | ✅ | |
 | Losses & wastage | ✅ | |
-| Storage records | ✅ | |
+| Storage records | ✅ | **New:** a harvest can go straight into a chosen store (capacity checked); a crop picked several times stays growing until the last pick |
 | Harvest scheduling | ✅ | **Planning > Harvest schedule**: dates, crew, vehicle and store per harvest, with warnings for a double-booked vehicle, a store that will be full, and dates far from the crop's expected date |
 | Post-harvest handling, packaging | ✅ | **Post-harvest > Handling & packaging** |
 | Actual vs expected yield | ✅ | **Planning > Yield: expected vs actual**: every crop's expected yield (from your own earlier crops, else a guide value) against what came off the field, with the rain, dry spells, pests and losses that explain the gap. Uses the new *area planted* on each crop |
@@ -230,7 +230,7 @@ Legend: ✅ built · 🟡 partly built (note says what's missing) · ❌ not bui
 | Item | Status | Notes |
 |---|---|---|
 | Customers / buyers | ✅ | Per farm |
-| Sales orders & payments | ✅ | Paid orders post income to Finance |
+| Sales orders & payments | ✅ | Paid orders post income to Finance. **New:** an order linked to a harvest cannot exceed what is left of it |
 | Market-price monitoring | ✅ | **Contracts & Markets > Market prices**, entered by hand with the trend shown (no paid external feed) |
 | Demand monitoring | 🟡 | The assistant reports what buyers' contracts and your own sales and price log show. No external demand data (that would be a paid feed) |
 | Invoices | ✅ | **Invoices**: numbered, payments recorded against them, overdue detection, printable; finance roles only |
@@ -259,7 +259,7 @@ Legend: ✅ built · 🟡 partly built (note says what's missing) · ❌ not bui
 | Item | Status | Notes |
 |---|---|---|
 | Warehouses incl. cold storage | ✅ | |
-| Stock movement, storage duration, spoilage | ✅ | Date in/out and spoilage |
+| Stock movement, storage duration, spoilage | ✅ | Date in/out and spoilage. **New:** delivered sales take produce out of the store (oldest first); the Autopilot warns when produce nears or passes its usual storage life and on humid days for grain in a dry store |
 | Produce grading / quality | ✅ | **Post-harvest > Grading & quality**: grade A / B / C / reject shares, moisture, sugar content, size and defects; the harvest takes the grade of its latest check |
 | Inventory valuation, dispatch | ✅ | **Post-harvest > Stock value** (unit costs kept in a separate table only finance roles can read) and **Dispatch** |
 | Expected yield / revenue | ✅ | **Planning > Expected revenue**: expected harvest and, for finance roles only, a low / base / high revenue range using your price log and contracts, plus storage fit, best month to sell and watch-outs |
@@ -281,8 +281,9 @@ Legend: ✅ built · 🟡 partly built (note says what's missing) · ❌ not bui
 | Planting dates, fertilizer schedules | ✅ | Reminders with repeats, the forward calendar, and alerts when they fall due |
 | Irrigation schedules | ✅ | Schedules, "irrigate now / soon" advice, and repeating reminders on the calendar |
 | Weather risks | ✅ | **New:** critical weather advice arrives as an alert |
-| Market opportunities | 🟡 | The assistant compares expected harvest, storage, contracts and price trend to suggest where to sell; not driven by external market data |
+| Market opportunities | ✅ | **New:** the Autopilot alerts (and prepares a reminder) when a price recorded in the last 14 days, after transport to that market, is 10% or more above your four-month average and you have that crop in store. Based on your own price log (no paid external feed) |
 | SMS / email delivery | ✅ | Each person opts in under **Alerts**. Email uses the configured SMTP server; SMS uses a gateway set in `SMS_WEBHOOK_URL` (recorded as *skipped* until one is configured). Every message is kept in `message_outbox` |
+| Alerts without anyone opening the app | ✅ | **New:** the **Autopilot** (FFMS_Autopilot.md) runs from the scheduler, builds every person's alerts, sends urgent ones at once and a morning summary to those who opted in, and prepares the follow-up work for one-tap confirmation |
 
 ### 17. Reports & Analytics
 | Item | Status | Notes |
@@ -298,7 +299,7 @@ Legend: ✅ built · 🟡 partly built (note says what's missing) · ❌ not bui
 | Six account types | ✅ | Admin, owner, manager, agronomist, worker, accountant |
 | Role-based access control | ✅ | Roles **and** per-farm data isolation |
 | Secure authentication, password encryption | ✅ | JWT, bcrypt, rate limiting |
-| Audit logs | ✅ | **New:** Audit Log page |
+| Audit logs | ✅ | Audit Log page. **New:** tamper-evident (each entry carries the SHA-256 of the one before it, anchored daily); **Verify integrity** shows any changed or removed entry; deleting an account no longer rewrites history |
 | Data backup | ✅ | **New:** downloadable SQL backup, restore-tested |
 | Secure API communication | ✅ | CORS restricted, errors sanitised, and **HTTPS enforcement** (see `HTTPS.md`): `FORCE_HTTPS` redirects to https, HSTS and security headers are sent, and the app follows the page's own scheme. Verified locally on XAMPP's https. The production certificate itself must be installed on the real server |
 

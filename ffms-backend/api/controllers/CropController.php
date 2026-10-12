@@ -177,29 +177,62 @@ class CropController extends BaseController {
     public function listActivities(int $cropId): void {
         $user = Middleware::authorize('crop_activities', 'list');
         $this->guard($user, 'crop', $cropId);
-        $stmt = $this->db->prepare("SELECT * FROM crop_activities WHERE crop_id = ? ORDER BY date DESC");
+        $stmt = $this->db->prepare("SELECT a.*, i.item_name FROM crop_activities a LEFT JOIN inventory_items i ON i.id = a.item_id WHERE a.crop_id = ? ORDER BY a.date DESC, a.id DESC");
         $stmt->execute([$cropId]);
         $this->sendSuccess($stmt->fetchAll());
     }
 
+    /**
+     * Record work done on a crop. When a product from stock was used (a spray, fertiliser), it comes out of inventory in
+     * the same transaction, with a stock movement, and its value is kept on the activity so the crop's real input cost
+     * is known (Reports > Profitability). Nothing is half-saved: not enough stock means nothing is recorded.
+     */
     public function createActivity(int $cropId): void {
         $user = Middleware::authorize('crop_activities', 'create');
-        $this->guard($user, 'crop', $cropId);
+        $farmId = $this->guard($user, 'crop', $cropId);
         $body = $this->getJsonBody();
         $this->validateRequired($body, ['type', 'date']);
 
         $type = in_array($body['type'], ['fertilizer', 'spray', 'weeding', 'other']) ? $body['type'] : 'other';
         $date = $body['date'];
-        $notes = $body['notes'] ?? null;
+        $notes = isset($body['notes']) && trim((string)$body['notes']) !== '' ? mb_substr(trim((string)$body['notes']), 0, 2000) : null;
+        $itemId = !empty($body['item_id']) ? (int)$body['item_id'] : null;
+        $qty = isset($body['quantity']) && $body['quantity'] !== '' && $body['quantity'] !== null ? (float)$body['quantity'] : null;
+        if ($itemId && !RBAC::allows($user['role'], 'inventory', 'stock_movement')) {
+            $this->sendError('FORBIDDEN', 'Your role cannot take stock out of inventory. Record the activity without a product, or ask a manager.', 403);
+        }
+        if ($itemId && ($qty === null || $qty <= 0)) $this->sendError('VALIDATION_ERROR', 'How much of the product was used? Enter a quantity.', 400);
 
-        $stmt = $this->db->prepare("
-            INSERT INTO crop_activities (crop_id, type, date, notes, created_at)
-            VALUES (?, ?, ?, ?, NOW())
-        ");
-        $stmt->execute([$cropId, $type, $date, $notes]);
-        $actId = (int)$this->db->lastInsertId();
+        $crop = $this->db->prepare('SELECT crop_name FROM crops WHERE id = ?');
+        $crop->execute([$cropId]);
+        $cropName = (string)$crop->fetchColumn();
 
-        $stmt = $this->db->prepare("SELECT * FROM crop_activities WHERE id = ?");
+        $item = null; $newQty = null; $unit = null; $cost = null;
+        $this->db->beginTransaction();
+        try {
+            if ($itemId) {
+                [$item, $newQty, $unitCost] = $this->takeStock($user, $farmId, $itemId, $qty, $date, "Used on {$cropName} ({$type})");
+                $unit = $item['unit'];
+                $cost = $unitCost !== null ? round($unitCost * $qty, 2) : null;
+            }
+            $stmt = $this->db->prepare("
+                INSERT INTO crop_activities (crop_id, type, date, notes, item_id, quantity, unit, cost, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
+            ");
+            $stmt->execute([$cropId, $type, $date, $notes, $itemId, $itemId ? $qty : null, $unit, $cost]);
+            $actId = (int)$this->db->lastInsertId();
+            $this->db->commit();
+        } catch (FarmRuleError $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            $this->sendError('INSUFFICIENT_STOCK', $e->getMessage(), 400);
+        } catch (Exception $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            $this->sendError('ACTIVITY_FAILED', 'The activity could not be recorded: ' . $e->getMessage(), 500);
+        }
+        if ($item) $this->lowStockCheck($farmId, $item, $newQty);
+        Middleware::logAudit($user['id'], 'CROP_ACTIVITY_CREATE', $actId, ucfirst($type) . " on {$cropName}" . ($item ? ", used {$qty} {$unit} of {$item['item_name']}" : ''));
+
+        $stmt = $this->db->prepare("SELECT a.*, i.item_name FROM crop_activities a LEFT JOIN inventory_items i ON i.id = a.item_id WHERE a.id = ?");
         $stmt->execute([$actId]);
         $this->sendSuccess($stmt->fetch(), 201);
     }

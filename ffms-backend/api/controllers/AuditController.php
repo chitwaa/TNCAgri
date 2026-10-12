@@ -142,5 +142,99 @@ SET FOREIGN_KEY_CHECKS=0;
     public function listLogs(): void {
         $this->listAuditLogs();
     }
+
+    // ── Tamper evidence ──────────────────────────────────────────────────────
+
+    /** GET /audit-logs/verify: is every entry exactly as it was written, and is none missing? */
+    public function verify(): void {
+        Middleware::authorize('audit_logs', 'list');
+        $this->sendSuccess(self::verifyChain($this->db));
+    }
+
+    /**
+     * Walk the chain in order. Each entry's hash must match its content and its "previous" link must match the entry
+     * before it. The anchor (the newest hash, written down every day by the Autopilot) must still be in the chain, so even
+     * cutting entries off the end is noticed. Returns ['intact', 'checked', 'unsealed', 'problem', ...].
+     */
+    public static function verifyChain(PDO $db): array {
+        $rows = $db->query('SELECT id, user_id, action, resource_id, ip_address, details, timestamp, prev_hash, row_hash FROM audit_logs ORDER BY id ASC');
+        $prev = null; $n = 0; $unsealed = 0; $problem = null; $lastId = null; $hashes = [];
+        while ($r = $rows->fetch()) {
+            if ($r['row_hash'] === null) { $unsealed++; continue; }        // written before the chain existed
+            if ($prev !== null && $r['prev_hash'] !== $prev) {
+                $problem = ['id' => (int)$r['id'], 'kind' => 'removed', 'message' => 'One or more entries just before #' . $r['id'] . ' were removed or reordered.'];
+                break;
+            }
+            $calc = Middleware::auditHash((string)$r['prev_hash'], $r['user_id'] !== null ? (int)$r['user_id'] : null, (string)$r['action'],
+                $r['resource_id'] !== null ? (int)$r['resource_id'] : null, $r['ip_address'], (string)$r['timestamp'], $r['details']);
+            if (!hash_equals((string)$r['row_hash'], $calc)) {
+                $problem = ['id' => (int)$r['id'], 'kind' => 'changed', 'message' => 'Entry #' . $r['id'] . ' was changed after it was written.'];
+                break;
+            }
+            $prev = $r['row_hash']; $lastId = (int)$r['id']; $n++;
+            $hashes[$r['row_hash']] = (int)$r['id'];
+        }
+        $anchor = null;
+        try {
+            $a = $db->query("SELECT v FROM app_settings WHERE k = 'audit_anchor'")->fetchColumn();
+            $anchor = $a ? json_decode($a, true) : null;
+        } catch (Throwable $e) {}
+        if (!$problem && $anchor && !empty($anchor['hash']) && !isset($hashes[$anchor['hash']])) {
+            $problem = ['id' => (int)($anchor['id'] ?? 0), 'kind' => 'truncated', 'message' => 'Entries up to #' . (int)($anchor['id'] ?? 0) . ' that were recorded on ' . ($anchor['at'] ?? 'an earlier day') . ' are no longer in the log.'];
+        }
+        return ['intact' => $problem === null, 'checked' => $n, 'unsealed' => $unsealed, 'problem' => $problem, 'last_id' => $lastId,
+                'last_hash' => $prev, 'anchor' => $anchor, 'checked_at' => date('Y-m-d H:i:s')];
+    }
+
+    /** Write down the newest hash (done daily by the Autopilot), so removing entries from the end is noticed too. */
+    public static function anchor(PDO $db): ?array {
+        $r = $db->query('SELECT id, row_hash FROM audit_logs WHERE row_hash IS NOT NULL ORDER BY id DESC LIMIT 1')->fetch();
+        if (!$r) return null;
+        $a = ['id' => (int)$r['id'], 'hash' => $r['row_hash'], 'at' => date('Y-m-d H:i')];
+        $db->prepare("INSERT INTO app_settings (k, v) VALUES ('audit_anchor', ?) ON DUPLICATE KEY UPDATE v = VALUES(v)")->execute([json_encode($a)]);
+        return $a;
+    }
+
+    /**
+     * Seal entries written before the chain existed (run once after migration v14: php database/seal_audit_chain.php).
+     * Only the unbroken run of unsealed entries at the start is sealed; anything after the first sealed entry is left alone.
+     */
+    public static function sealExisting(PDO $db): int {
+        if ((int)$db->query('SELECT COUNT(*) FROM audit_logs WHERE row_hash IS NOT NULL')->fetchColumn() > 0
+            && (int)$db->query('SELECT COUNT(*) FROM audit_logs WHERE row_hash IS NULL AND id < (SELECT MIN(id) FROM audit_logs WHERE row_hash IS NOT NULL)')->fetchColumn() === 0) return 0;
+        $first = $db->query('SELECT MIN(id) FROM audit_logs WHERE row_hash IS NOT NULL')->fetchColumn();
+        $sql = 'SELECT id, user_id, action, resource_id, ip_address, details, timestamp FROM audit_logs WHERE row_hash IS NULL' . ($first ? ' AND id < ' . (int)$first : '') . ' ORDER BY id ASC';
+        $rows = $db->query($sql)->fetchAll();
+        $prev = Middleware::AUDIT_GENESIS; $n = 0;
+        $up = $db->prepare('UPDATE audit_logs SET prev_hash = ?, row_hash = ? WHERE id = ?');
+        $db->beginTransaction();
+        foreach ($rows as $r) {
+            $h = Middleware::auditHash($prev, $r['user_id'] !== null ? (int)$r['user_id'] : null, (string)$r['action'], $r['resource_id'] !== null ? (int)$r['resource_id'] : null,
+                $r['ip_address'], (string)$r['timestamp'], $r['details']);
+            $up->execute([$prev, $h, $r['id']]);
+            $prev = $h; $n++;
+        }
+        // The first entry written after the chain began must point at the last sealed one
+        if ($first && $n) {
+            $f = $db->prepare('SELECT id, user_id, action, resource_id, ip_address, details, timestamp FROM audit_logs WHERE id = ?');
+            $f->execute([(int)$first]);
+            $r = $f->fetch();
+            $h = Middleware::auditHash($prev, $r['user_id'] !== null ? (int)$r['user_id'] : null, (string)$r['action'], $r['resource_id'] !== null ? (int)$r['resource_id'] : null,
+                $r['ip_address'], (string)$r['timestamp'], $r['details']);
+            $up->execute([$prev, $h, $r['id']]);
+            // and every later entry follows on from it
+            $later = $db->prepare('SELECT id, user_id, action, resource_id, ip_address, details, timestamp FROM audit_logs WHERE id > ? AND row_hash IS NOT NULL ORDER BY id ASC');
+            $later->execute([(int)$first]);
+            $prev = $h;
+            foreach ($later->fetchAll() as $r) {
+                $h = Middleware::auditHash($prev, $r['user_id'] !== null ? (int)$r['user_id'] : null, (string)$r['action'], $r['resource_id'] !== null ? (int)$r['resource_id'] : null,
+                    $r['ip_address'], (string)$r['timestamp'], $r['details']);
+                $up->execute([$prev, $h, $r['id']]);
+                $prev = $h;
+            }
+        }
+        $db->commit();
+        return $n;
+    }
 }
 ?>

@@ -8,6 +8,29 @@ require_once __DIR__ . '/BaseController.php';
 
 class EquipmentController extends BaseController {
 
+    /**
+     * Servicing by use, not only by date: hours run since the last service (all hours when it was never serviced),
+     * against the machine's service interval. 90% of the interval is "soon", 100% is "due".
+     */
+    private const SERVICE = "
+        (SELECT MAX(m.date) FROM equipment_maintenance m WHERE m.equipment_id = e.id) AS last_service_date,
+        (SELECT COALESCE(SUM(u.hours_used), 0) FROM equipment_usage_logs u WHERE u.equipment_id = e.id
+            AND u.date > COALESCE((SELECT MAX(m.date) FROM equipment_maintenance m WHERE m.equipment_id = e.id), '1000-01-01')) AS hours_since_service";
+
+    private static function serviceState(array &$e): void {
+        $iv = (float)($e['service_interval_hours'] ?? 0);
+        $h = (float)($e['hours_since_service'] ?? 0);
+        $e['service_due_pct'] = $iv > 0 ? (int)round($h / $iv * 100) : null;
+        $e['service_state'] = $iv > 0 ? ($h >= $iv ? 'due' : ($h >= 0.9 * $iv ? 'soon' : 'ok')) : null;
+        $e['hours_to_service'] = $iv > 0 ? round($iv - $h, 1) : null;
+    }
+
+    private function interval($v): ?float {
+        if ($v === null || $v === '') return null;
+        if (!is_numeric($v) || (float)$v < 1 || (float)$v > 100000) $this->sendError('VALIDATION_ERROR', 'The service interval must be between 1 and 100,000 hours.', 400);
+        return round((float)$v, 1);
+    }
+
     public function listEquipment(): void {
         $user = Middleware::authorize('equipment', 'list');
 
@@ -28,7 +51,8 @@ class EquipmentController extends BaseController {
             SELECT e.*, fm.name as farm_name,
             (SELECT COALESCE(SUM(hours_used), 0) FROM equipment_usage_logs WHERE equipment_id = e.id) as total_hours_used,
             (SELECT COALESCE(SUM(fuel_consumed_liters), 0) FROM equipment_usage_logs WHERE equipment_id = e.id) as total_fuel_consumed,
-            (SELECT next_due_date FROM equipment_maintenance WHERE equipment_id = e.id ORDER BY date DESC LIMIT 1) as next_maintenance_date
+            (SELECT next_due_date FROM equipment_maintenance WHERE equipment_id = e.id ORDER BY date DESC LIMIT 1) as next_maintenance_date,
+            " . self::SERVICE . "
             FROM equipment e
             JOIN farms fm ON e.farm_id = fm.id
         ";
@@ -39,14 +63,17 @@ class EquipmentController extends BaseController {
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute($params);
-        $this->sendSuccess($stmt->fetchAll());
+        $rows = $stmt->fetchAll();
+        foreach ($rows as &$r) self::serviceState($r);
+        unset($r);
+        $this->sendSuccess($rows);
     }
 
     public function getEquipment(int $id): void {
         $user = Middleware::authorize('equipment', 'get');
         $this->guard($user, 'equipment', $id);
         $stmt = $this->db->prepare("
-            SELECT e.*, fm.name as farm_name
+            SELECT e.*, fm.name as farm_name, " . self::SERVICE . "
             FROM equipment e
             JOIN farms fm ON e.farm_id = fm.id
             WHERE e.id = ?
@@ -56,6 +83,7 @@ class EquipmentController extends BaseController {
         if (!$eq) {
             $this->sendError('NOT_FOUND', 'Equipment record not found in database.', 404);
         }
+        self::serviceState($eq);
 
         $mStmt = $this->db->prepare("SELECT * FROM equipment_maintenance WHERE equipment_id = ? ORDER BY date DESC");
         $mStmt->execute([$id]);
@@ -85,12 +113,13 @@ class EquipmentController extends BaseController {
         $type = !empty($body['type']) ? trim($body['type']) : 'Machinery';
         $purchaseDate = !empty($body['purchase_date']) ? $body['purchase_date'] : null;
         $fuelType = !empty($body['fuel_type']) ? trim($body['fuel_type']) : 'Diesel';
+        $interval = $this->interval($body['service_interval_hours'] ?? null);
 
         $stmt = $this->db->prepare("
-            INSERT INTO equipment (farm_id, name, type, purchase_date, fuel_type, created_at)
-            VALUES (?, ?, ?, ?, ?, NOW())
+            INSERT INTO equipment (farm_id, name, type, purchase_date, fuel_type, service_interval_hours, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, NOW())
         ");
-        $stmt->execute([$farmId, $name, $type, $purchaseDate, $fuelType]);
+        $stmt->execute([$farmId, $name, $type, $purchaseDate, $fuelType, $interval]);
         $id = (int)$this->db->lastInsertId();
 
         Middleware::logAudit($user['id'], 'EQUIPMENT_CREATE', $id, "Added equipment: {$name}");
@@ -118,12 +147,13 @@ class EquipmentController extends BaseController {
         $type = $body['type'] ?? $existing['type'];
         $purchaseDate = array_key_exists('purchase_date', $body) ? (!empty($body['purchase_date']) ? $body['purchase_date'] : null) : $existing['purchase_date'];
         $fuelType = $body['fuel_type'] ?? $existing['fuel_type'];
+        $interval = array_key_exists('service_interval_hours', $body) ? $this->interval($body['service_interval_hours']) : $existing['service_interval_hours'];
 
         $stmt = $this->db->prepare("
-            UPDATE equipment SET farm_id = ?, name = ?, type = ?, purchase_date = ?, fuel_type = ?
+            UPDATE equipment SET farm_id = ?, name = ?, type = ?, purchase_date = ?, fuel_type = ?, service_interval_hours = ?
             WHERE id = ?
         ");
-        $stmt->execute([$farmId, $name, $type, $purchaseDate, $fuelType, $id]);
+        $stmt->execute([$farmId, $name, $type, $purchaseDate, $fuelType, $interval, $id]);
 
         $stmt = $this->db->prepare("SELECT * FROM equipment WHERE id = ?");
         $stmt->execute([$id]);
@@ -174,6 +204,7 @@ class EquipmentController extends BaseController {
         $fuel = isset($body['fuel_consumed_liters']) ? (float)$body['fuel_consumed_liters'] : 0.0;
         $operatorId = (!empty($body['operator_id']) && $user['role'] !== 'worker') ? (int)$body['operator_id'] : (int)$user['id'];
 
+        $before = $this->serviceOf($equipmentId);
         $stmt = $this->db->prepare("
             INSERT INTO equipment_usage_logs (equipment_id, date, hours_used, fuel_consumed_liters, operator_id)
             VALUES (?, ?, ?, ?, ?)
@@ -181,9 +212,26 @@ class EquipmentController extends BaseController {
         $stmt->execute([$equipmentId, $date, $hours, $fuel, $operatorId]);
         $id = (int)$this->db->lastInsertId();
 
+        // The moment a machine reaches its service interval, the people who arrange servicing hear about it
+        $after = $this->serviceOf($equipmentId);
+        if ($after['service_state'] && $after['service_state'] !== 'ok' && $after['service_state'] !== $before['service_state']) {
+            $this->notifyFarm((int)$after['farm_id'], 'maintenance', ($after['service_state'] === 'due' ? 'Service Due: ' : 'Service Soon: ') . "'{$after['name']}' has run "
+                . round((float)$after['hours_since_service']) . " h since its last service (interval {$after['service_interval_hours']} h)", ['farm_owner', 'manager']);
+        }
+
         $stmt = $this->db->prepare("SELECT * FROM equipment_usage_logs WHERE id = ?");
         $stmt->execute([$id]);
-        $this->sendSuccess($stmt->fetch(), 201);
+        $row = $stmt->fetch();
+        $row['service'] = ['state' => $after['service_state'], 'hours_since_service' => (float)$after['hours_since_service'], 'interval' => $after['service_interval_hours'] !== null ? (float)$after['service_interval_hours'] : null];
+        $this->sendSuccess($row, 201);
+    }
+
+    private function serviceOf(int $equipmentId): array {
+        $st = $this->db->prepare("SELECT e.id, e.farm_id, e.name, e.service_interval_hours, " . self::SERVICE . " FROM equipment e WHERE e.id = ?");
+        $st->execute([$equipmentId]);
+        $e = $st->fetch() ?: [];
+        self::serviceState($e);
+        return $e;
     }
 
     /** Router alias */

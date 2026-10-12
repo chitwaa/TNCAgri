@@ -13,7 +13,7 @@
 </div>
 <div class="table-wrap">
     <table class="data-table">
-        <thead><tr><th>Date</th><th>Crop</th><th>Field / Farm</th><th>Quantity (kg)</th><th>Grade</th><th>Losses (kg)</th><th>Storage</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Date</th><th>Crop</th><th>Field / Farm</th><th>Quantity (kg)</th><th>Grade</th><th>Losses (kg)</th><th>Where it went</th><th>Actions</th></tr></thead>
         <tbody id="harvestBody"><tr><td colspan="8" class="state-loading">Loading harvests…</td></tr></tbody>
     </table>
 </div>
@@ -32,8 +32,11 @@
             </div>
             <div class="form-row-2">
                 <div class="form-group"><label>Grade</label><input type="text" id="harvestGrade" placeholder="e.g. Grade A"></div>
-                <div class="form-group"><label>Storage Location</label><input type="text" id="harvestStorage" placeholder="e.g. Warehouse A"></div>
+                <div class="form-group" id="harvestStoreRow"><label>Put it straight into a store</label><select id="harvestStore"><option value="">Not now</option></select>
+                    <small class="field-hint" id="harvestStoreHint">The harvest after losses goes in as stock, if it fits.</small></div>
+                <div class="form-group" id="harvestStorageRow" style="display:none"><label>Storage Location</label><input type="text" id="harvestStorage" placeholder="e.g. Warehouse A"></div>
             </div>
+            <label class="pref-row" id="harvestMoreRow"><input type="checkbox" id="harvestMore"><span><strong>More picks of this crop are still to come</strong><small class="cell-sub">For crops picked several times (tomatoes, rape): the crop stays "growing". Leave it off for the last or only harvest.</small></span></label>
             <div class="modal-actions">
                 <button type="button" class="btn-secondary" data-close="harvestModal">Cancel</button>
                 <button type="submit" class="btn-primary">Save Harvest</button>

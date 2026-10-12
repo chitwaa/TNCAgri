@@ -54,13 +54,19 @@ ffms-backend/
 ```
 
 ## Access control
-Roles are defined once in `api/rbac.php`; every endpoint calls `Middleware::authorize('module', 'action')`. Data isolation is separate (`api/scope.php`): staff only see farms they were added to. See **`FFMS_RBAC_and_Spec_Coverage.md`** for the full matrix and the spec-coverage table. Run `python tests/rbac_isolation_test.py` (dev database only) to verify 80+ isolation and permission checks.
+Roles are defined once in `api/rbac.php`; every endpoint calls `Middleware::authorize('module', 'action')`. Data isolation is separate (`api/scope.php`): staff only see farms they were added to. See **`FFMS_RBAC_and_Spec_Coverage.md`** for the full matrix and the spec-coverage table. Run `python tests/rbac_isolation_test.py` (dev database only) to verify 92 isolation and permission checks.
 
 ## Interface
 All signed-in pages share one frame (`ffms-frontend/includes/layout.php`): collapsible sidebar, breadcrumb topbar with Ctrl/⌘-K jump-to search, farm switcher and user menu, and a bottom tab bar on phones. Styling lives in `css/ui.css` (design tokens + components, loaded after `style.css`); frame behaviour in `js/shell.js`. Row actions with three or more buttons collapse into a "•••" menu automatically.
 
-## Farm location
-Set a farm's position on a map (Farms → Add/Edit → "Set on map"): search a place, drop a pin, or draw the farm boundary. The centre and area are worked out for you. Uses Leaflet with free OpenStreetMap/Esri tiles and OSM search, no API key; needs internet (the manual latitude/longitude fields remain as a fallback).
+## Farm location, field shapes and the living map
+Set a farm's position on a map (Farms → Add/Edit → "Set on map"): search a place, drop a pin, or draw the farm boundary. Draw each **field** too (Fields → Edit → "Draw the field on the map"), with the farm boundary and the other fields shown for reference: the area is measured for you, and a corner outside the farm boundary is flagged. **Farm map** then shows every field coloured by what is happening on it (serious pest, needs water today, growing, planned, empty), with its crop, stage, pests, watering advice, last work and next reminder on a click. Uses Leaflet with free OpenStreetMap/Esri tiles and OSM search, no API key; needs internet (the manual latitude/longitude fields remain as a fallback).
+
+## The living system
+- **Autopilot** (`FFMS_Autopilot.md`): checks every farm on a schedule; moves watering out of heavy rain (with Undo), prepares work to confirm (today's watering, purchase orders for stock running out, the spraying day, selling produce that will not keep), and alerts the right roles (storage life, good prices, animal deaths, servicing by hours). Run `php api/cron/autopilot.php` hourly.
+- **Records that follow the work**: a spray or treatment takes the product out of stock (its cost kept against the crop); a harvest can go straight into a store (capacity checked) and stay "growing" for further picks; a sale cannot exceed what is left of the harvest and leaves the store when delivered; logging machine hours warns when a service is due.
+- **Tamper-evident audit trail**: each entry carries the hash of the one before it; Audit Log → Verify integrity shows whether any entry was changed or removed.
+- Upgrade an existing database with `php database/migrate_v14.php` (MariaDB or MySQL 8). Tests: `php tests/living_system_test.php` (44 checks).
 
 ## Farm Advisor
 Explainable, rules-based advice (irrigation, weather alerts, spray windows, disease risk, stock run-out, harvest & storage) driven by your records and a free weather forecast (Open-Meteo, no API key). See **`FFMS_Advisor.md`**. Verify it with `php tests/advisor_eval.php` (46 scenarios, no database or network needed).

@@ -14,3 +14,6 @@ Thumbs.db
 
 # Hosted-demo data: holds user accounts and password hashes, never commit
 ffms-backend/database/deploy/
+
+# Real-photo test set (see ffms-backend/tests/vision_eval/README.md): photos stay local
+ffms-backend/tests/vision_eval/photos/

@@ -166,10 +166,27 @@
 
     function renderActivities(list) {
         document.getElementById("activityList").innerHTML = list.length ?
-            "<div class='table-wrap' style='box-shadow:none;'><table class='data-table'><thead><tr><th>Date</th><th>Activity</th><th>Details</th></tr></thead><tbody>" +
+            "<div class='table-wrap' style='box-shadow:none;'><table class='data-table'><thead><tr><th>Date</th><th>Activity</th><th>Product used</th><th>Details</th></tr></thead><tbody>" +
             list.map(function (a) {
-                return "<tr><td>" + p.fmtDate(a.date) + "</td><td><span class='badge badge-blue'>" + p.escHtml(ACT_LABEL[a.type] || a.type) + "</span></td><td>" + p.escHtml(a.notes || "—") + "</td></tr>";
+                var used = a.item_id ? p.escHtml(parseFloat(a.quantity).toLocaleString() + " " + (a.unit || "") + " " + (a.item_name || "")) + (a.cost != null ? "<div class='cell-sub'>K " + parseFloat(a.cost).toLocaleString("en-GB", { minimumFractionDigits: 2 }) + "</div>" : "") : "—";
+                return "<tr><td>" + p.fmtDate(a.date) + "</td><td><span class='badge badge-blue'>" + p.escHtml(ACT_LABEL[a.type] || a.type) + "</span></td><td>" + used + "</td><td>" + p.escHtml(a.notes || "—") + "</td></tr>";
             }).join("") + "</tbody></table></div>" : "<p class='state-empty'>No activities recorded for this crop yet.</p>";
+    }
+
+    // Stock on the crop's farm that work on a crop can use (chemicals, fertiliser, seed)
+    var actItems = {};
+    function loadActItems(farmId) {
+        var row = document.getElementById("actStockRow");
+        if (!p.can("inventory", "stock_movement")) { row.style.display = "none"; return; }
+        row.style.display = "";
+        FFMS.api.get("/inventory" + (farmId ? "?farm_id=" + farmId : "")).then(function (items) {
+            actItems = {};
+            var sel = document.getElementById("actItem");
+            sel.innerHTML = "<option value=''>None from stock</option>" + (items || []).filter(function (i) { return ["chemical", "fertilizer", "seed", "other"].indexOf(i.category) !== -1 && parseFloat(i.quantity) > 0; }).map(function (i) {
+                actItems[i.id] = i;
+                return "<option value='" + i.id + "'>" + p.escHtml(i.item_name) + " (" + parseFloat(i.quantity).toLocaleString() + " " + p.escHtml(i.unit) + " in stock)</option>";
+            }).join("");
+        }).catch(function () {});
     }
     window.openActivities = function (cropId) {
         actCropId = cropId;
@@ -178,19 +195,27 @@
         document.getElementById("activityList").innerHTML = "<p class='state-loading'>Loading…</p>";
         document.getElementById("actDate").value = new Date().toISOString().split("T")[0];
         document.getElementById("actNotes").value = "";
+        document.getElementById("actQty").value = "";
+        loadActItems(c.farm_id);
         p.openModal("activityModal");
         FFMS.api.get("/crops/" + cropId + "/activities").then(renderActivities).catch(function (err) { p.showAlert("pageAlert", err.message, "error"); });
     };
     document.getElementById("activityForm").addEventListener("submit", function (e) {
         e.preventDefault();
-        FFMS.api.post("/crops/" + actCropId + "/activities", {
-            type: document.getElementById("actType").value,
-            date: document.getElementById("actDate").value,
-            notes: document.getElementById("actNotes").value.trim() || null
-        }).then(function () {
-            document.getElementById("actNotes").value = "";
+        var body = { type: document.getElementById("actType").value, date: document.getElementById("actDate").value, notes: document.getElementById("actNotes").value.trim() || null };
+        var it = document.getElementById("actItem").value;
+        if (it) { body.item_id = parseInt(it, 10); body.quantity = parseFloat(document.getElementById("actQty").value); }
+        FFMS.api.post("/crops/" + actCropId + "/activities", body).then(function (a) {
+            document.getElementById("actNotes").value = ""; document.getElementById("actQty").value = "";
+            if (a && a.item_id) { p.showAlert("pageAlert", "Activity saved. " + a.quantity + " " + (a.unit || "") + " of " + (a.item_name || "the product") + " came out of stock.", "success"); loadActItems((cropStore[actCropId] || {}).farm_id); }
             return FFMS.api.get("/crops/" + actCropId + "/activities");
         }).then(renderActivities).catch(function (err) { p.showAlert("pageAlert", err.message, "error"); });
+    });
+
+    document.getElementById("actItem").addEventListener("change", function () {
+        var i = actItems[this.value], h = document.getElementById("actQtyHint");
+        h.textContent = i ? parseFloat(i.quantity).toLocaleString() + " " + i.unit + " in stock; it comes out with this activity." : "It comes out of inventory with this activity.";
+        if (i && document.getElementById("actType").value === "weeding") document.getElementById("actType").value = i.category === "fertilizer" ? "fertilizer" : "spray";
     });
 
     document.querySelectorAll("[data-close]").forEach(function (btn) {

@@ -40,9 +40,13 @@ class NotificationController extends BaseController {
         $cStmt->execute([$user['id']]);
         $unreadCount = (int)$cStmt->fetch()['unread'];
 
+        // The Autopilot normally runs from the scheduler; when it has not run for a while, the page asks it to catch up
+        // in a separate request (POST /autopilot/tick), so nobody waits for it here
+        require_once __DIR__ . '/../services/Autopilot.php';
         $this->sendSuccess([
             'unread_count' => $unreadCount,
-            'notifications' => $notifications
+            'notifications' => $notifications,
+            'autopilot_due' => Autopilot::isDue(),
         ]);
     }
 
@@ -68,7 +72,7 @@ class NotificationController extends BaseController {
      * Auto-generates alerts from the user's OWN farms only, and only the kinds their role acts on
      * (a worker doesn't need reorder alerts, an accountant doesn't need vaccination reminders).
      */
-    private function generateSystemAlerts(array $user): void {
+    public function generateSystemAlerts(array $user): void {
         $uid = (int)$user['id'];
         $role = $user['role'];
 
@@ -292,9 +296,19 @@ class NotificationController extends BaseController {
             if ($own && $this->db->inTransaction()) $this->db->rollBack();
             throw $e;
         }
-        // Email / SMS only for people who asked for it; their preference is looked up once, not once per alert
+        // Email / SMS only for people who asked for it; their preference is looked up once, not once per alert.
+        // Several new alerts at once go out as ONE message, not a flood.
         if (MessageService::optedIn($userId)) {
-            foreach ($queue as [, $message]) MessageService::forUser($userId, 'FFMS alert', $message);
+            if (count($queue) === 1) {
+                MessageService::forUser($userId, 'TNC Agri alert', $queue[0][1]);
+            } else {
+                $body = count($queue) . " new alerts in TNC Agri:
+" . implode("
+", array_map(function ($q) { return '- ' . $q[1]; }, array_slice($queue, 0, 15)))
+                      . (count($queue) > 15 ? "
+... and " . (count($queue) - 15) . ' more in the app.' : '');
+                MessageService::forUser($userId, 'TNC Agri: ' . count($queue) . ' new alerts', $body);
+            }
         }
     }
 }

@@ -508,6 +508,7 @@ a.dwx:hover { filter: brightness(1.05); }
 .wx-banner { padding: 12px 16px; border-radius: 4px; margin-bottom: 10px; font-size: 0.9rem; line-height: 1.5; border: 0; }
 .wx-banner.warn { background: var(--warn-bg); color: var(--warn); }
 .wx-banner.info { background: var(--info-bg); color: var(--info); }
+.wx-banner.ok { background: var(--ok-bg); color: var(--green); }
 .chip .ico { margin-right: 6px; vertical-align: -3px; }
 
 /* Weather, in the manner of Apple Weather: a sky-coloured hero, a 7-day list with range bars, small tiles */
@@ -1041,3 +1042,104 @@ tr.is-unread td { background: #f3faf4; }
 .panel-card, .panel, .summary-row, .table-wrap, .wx-card, .wx-tile, .adv-card, .sugg, .access-denied {
     background: color-mix(in srgb, var(--surface) 86%, transparent);
 }
+
+/* 17 ── Prepared work (js/prepared.js) and the Autopilot (autopilot.php) ─────────────────────────────── */
+.pa-list { display: flex; flex-direction: column; gap: 10px; }
+.pa-group { padding: 10px 12px; background: var(--surface); border: 1px solid var(--border-strong); border-left: 3px solid var(--green); border-radius: var(--radius); }
+.pa-group.is-plan { border-left-color: var(--brand); }
+.pa-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 6px; font-size: 0.72rem; color: var(--muted); }
+.pa-src { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--green); }
+.pa-group.is-plan .pa-src { color: var(--brand); }
+.pa-count { margin-left: auto; font-weight: 700; }
+.pa-plan-title { margin: 0 0 6px; font-size: 0.95rem; }
+.pa-plan { list-style: none; margin: 0; padding: 0; counter-reset: pastep; }
+.pa-plan > li { position: relative; padding: 9px 0 9px 32px; border-top: 1px solid var(--border); counter-increment: pastep; }
+.pa-plan > li:first-child { border-top: 0; padding-top: 2px; }
+.pa-plan > li::before { content: counter(pastep); position: absolute; left: 0; top: 9px; display: flex; align-items: center; justify-content: center; width: 21px; height: 21px; border-radius: 50%; background: var(--fill); color: var(--text-2); font-size: 0.72rem; font-weight: 700; }
+.pa-plan > li:first-child::before { top: 2px; }
+.pa-plan > li:has(.pa-step.is-done)::before { content: "\2713"; background: var(--ok-bg); color: var(--green); }
+.pa-step-top { display: flex; align-items: center; gap: 8px; }
+.pa-step-top strong { font-size: 0.92rem; line-height: 1.3; color: var(--text); }
+.pa-ico { display: inline-flex; flex-shrink: 0; color: var(--green); }
+.pa-state { margin-left: auto; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.pa-step.is-done .pa-state { color: var(--green); }
+.pa-lines { margin: 4px 0 0; padding: 0 0 0 22px; }
+.pa-lines li { margin: 2px 0; font-size: 0.86rem; line-height: 1.45; color: var(--text-2); }
+.pa-why summary { margin-top: 4px; font-size: 0.78rem; font-weight: 700; color: var(--brand-600); cursor: pointer; }
+.pa-why p { margin: 4px 0 0; font-size: 0.82rem; line-height: 1.45; color: var(--muted); }
+.pa-edits { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 14px; margin-top: 8px; padding: 8px 10px; background: var(--surface-2); border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); }
+.pa-edit { display: flex; flex-direction: column; gap: 3px; font-size: 0.74rem; font-weight: 700; color: var(--muted); }
+.pa-edit input, .pa-edit select { height: 30px; min-width: 170px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; font-size: 0.88rem; font-weight: 500; }
+.pa-hint { flex-basis: 100%; font-size: 0.76rem; line-height: 1.4; color: var(--muted); }
+.pa-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.pa-plan-foot { padding-top: 10px; border-top: 1px solid var(--border); }
+.pa-msg { font-size: 0.84rem; color: var(--text-2); }
+.pa-msg.is-error { color: var(--danger); font-weight: 600; }
+.pa-step.is-cancelled, .pa-step.is-expired, .pa-step.is-skipped { opacity: 0.65; }
+
+.ap-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.ap-status { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; }
+.ap-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); animation: apPulse 2.2s infinite; }
+.ap-dot.off { background: var(--border-strong); animation: none; }
+@keyframes apPulse { 0% { box-shadow: 0 0 0 0 rgba(61, 111, 85, 0.5); } 70% { box-shadow: 0 0 0 9px rgba(61, 111, 85, 0); } 100% { box-shadow: 0 0 0 0 rgba(61, 111, 85, 0); } }
+@media (prefers-reduced-motion: reduce) { .ap-dot { animation: none; } }
+.ap-feed { list-style: none; margin: 0; padding: 0; }
+.ap-feed > li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 2px 10px; padding: 10px 0; border-top: 1px solid var(--border); }
+.ap-feed > li:first-child { border-top: 0; padding-top: 0; }
+.ap-k { grid-row: span 3; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--fill); color: var(--text-2); }
+.ap-k.acted { background: var(--ok-bg); color: var(--green); }
+.ap-k.alerted { background: var(--warn-bg); color: var(--warn); }
+.ap-k.prepared { background: var(--info-bg); color: var(--info); }
+.ap-t { font-size: 0.9rem; line-height: 1.35; color: var(--text); }
+.ap-s { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 0.76rem; color: var(--muted); }
+.ap-d { margin-top: 2px; font-size: 0.82rem; line-height: 1.45; color: var(--muted); }
+.ap-undone .ap-t { text-decoration: line-through; color: var(--muted); }
+.ap-jobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.ap-job { padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); }
+.ap-job h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font-size: 0.86rem; }
+.ap-job p { margin: 0; font-size: 0.8rem; line-height: 1.45; color: var(--muted); }
+.ap-kind { padding: 1px 6px; border-radius: 3px; font-size: 0.64rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.ap-kind.acts { background: var(--ok-bg); color: var(--green); }
+.ap-kind.prepares { background: var(--info-bg); color: var(--info); }
+.ap-kind.alerts { background: var(--warn-bg); color: var(--warn); }
+.ap-cmd { display: block; margin-top: 4px; padding: 8px 10px; overflow-x: auto; background: var(--fill); border-radius: var(--radius-sm); font-family: ui-monospace, Consolas, monospace; font-size: 0.76rem; white-space: nowrap; color: var(--text); }
+.ap-settings { display: grid; gap: 8px; }
+.ap-rain { display: flex; align-items: center; gap: 8px; font-size: 0.86rem; }
+.ap-rain input { width: 80px; height: 30px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; }
+.ready-strip .pa-list { max-height: 520px; overflow-y: auto; }
+@media (max-width: 900px) { .ap-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* 18 ── The living farm map (farms.php, js/map-picker.js living()) ─────────────────────────────────── */
+.map-frame.lm-frame { height: min(62vh, 520px); }
+.lm-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 2px; font-size: 0.8rem; color: var(--text-2); }
+.lm-legend:empty { display: none; }
+.lm-key { display: inline-flex; align-items: center; gap: 6px; }
+.lm-key i { width: 12px; height: 12px; border-radius: 2px; }
+.leaflet-tooltip.lm-label, .leaflet-tooltip.mp-ref-label { padding: 1px 6px; background: rgba(20, 14, 10, 0.72); border: 0; border-radius: 3px; box-shadow: none; color: #fff; font: 600 11px/1.4 var(--font); white-space: nowrap; }
+.leaflet-tooltip.lm-label::before, .leaflet-tooltip.mp-ref-label::before { display: none; }
+.leaflet-tooltip.mp-ref-label { background: rgba(20, 14, 10, 0.45); font-weight: 500; }
+.lm-pop { min-width: 200px; font: 13px/1.45 var(--font); color: #2b1a13; }
+.lm-pop strong { font-size: 14px; }
+.lm-pop .lm-sub { color: #785e4c; font-size: 12px; }
+.lm-pop .lm-row { margin-top: 4px; }
+.lm-pop .lm-bad { color: #b3261e; font-weight: 600; }
+.lm-pop .lm-water { color: #1f5f8d; font-weight: 600; }
+.lm-bar { height: 5px; margin-top: 4px; background: #efdfcc; }
+.lm-bar i { display: block; height: 100%; background: #3d9a62; }
+path.lm-alert, path.lm-thirsty { animation: lmPulse 1.8s ease-in-out infinite; }
+@keyframes lmPulse { 50% { fill-opacity: 0.18; } }
+@media (prefers-reduced-motion: reduce) { path.lm-alert, path.lm-thirsty { animation: none; } }
+
+/* 19 ── Sprout: talk instead of type, confirm all, what is waiting ───────────────────────────────────── */
+.ai-mic { width: 36px; height: 36px; flex-shrink: 0; display: grid; place-items: center; border: 1px solid var(--border-strong); border-radius: 50%; background: var(--surface); color: var(--text-2); cursor: pointer; transition: background 0.14s, color 0.14s; }
+.ai-mic:hover { background: var(--fill); }
+.ai-mic.is-on { background: var(--danger); border-color: var(--danger); color: #fff; animation: micPulse 1.3s ease-in-out infinite; }
+@keyframes micPulse { 50% { box-shadow: 0 0 0 7px rgba(198, 40, 40, 0.18); } }
+@media (prefers-reduced-motion: reduce) { .ai-mic.is-on { animation: none; } }
+.ai-actions-all { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 2px; }
+.ai-waiting { display: flex; align-items: center; gap: 12px; max-width: 560px; margin: 22px auto 0; padding: 12px 14px; text-align: left; text-decoration: none !important; color: var(--text) !important; background: var(--surface); border: 1px solid var(--border-strong); border-left: 3px solid var(--green); border-radius: var(--radius); }
+.ai-waiting:hover { background: var(--surface-2); }
+.ai-waiting > svg:first-child { color: var(--green); flex-shrink: 0; }
+.ai-waiting span { flex: 1; min-width: 0; }
+.ai-waiting strong { display: block; font-size: 0.92rem; }
+.ai-waiting small { display: block; font-size: 0.8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

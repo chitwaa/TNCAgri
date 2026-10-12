@@ -13,6 +13,11 @@
 require_once __DIR__ . '/../db.php';
 
 class MessageService {
+    /**
+     * Once the mail server or SMS gateway has refused a message in this run, later messages in the same run are recorded
+     * as "skipped" instead of each waiting for the same failure (a background pass may have dozens to send).
+     */
+    private static array $down = [];
 
     /** Has this active user switched email or SMS alerts on? (One lookup, so a caller with many alerts can skip the rest.) */
     public static function optedIn(int $userId): bool {
@@ -49,10 +54,14 @@ class MessageService {
         $id = (int)$db->lastInsertId();
 
         $error = null;
-        if ($channel === 'email') {
+        if (isset(self::$down[$channel])) {
+            $status = 'skipped'; $error = 'Not attempted: ' . self::$down[$channel];
+        } elseif ($channel === 'email') {
             $status = self::deliverEmail($to, (string)$subject, $body, $error) ? 'sent' : 'failed';
+            if ($status === 'failed' && $error && strpos($error, 'valid email') === false) self::$down['email'] = 'the mail server refused an earlier message in this run.';
         } else {
             $status = self::deliverSms($to, $body, $error);
+            if ($status === 'failed') self::$down['sms'] = 'the SMS gateway refused an earlier message in this run.';
         }
         $db->prepare('UPDATE message_outbox SET status = ?, error = ?, sent_at = ' . ($status === 'sent' ? 'NOW()' : 'NULL') . ' WHERE id = ?')
            ->execute([$status, $error !== null ? mb_substr($error, 0, 250) : null, $id]);

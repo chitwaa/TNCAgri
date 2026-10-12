@@ -34,7 +34,7 @@ def cleanup():
     sql("DELETE FROM finance_transactions WHERE description LIKE 'zz_rbac_%'")
     sql("DELETE FROM notifications WHERE user_id IN (SELECT id FROM users WHERE email LIKE 'zz_rbac_%')")
     sql("DELETE FROM farms WHERE name LIKE 'zz_rbac_%'")       # cascades fields/crops/animals/items/etc.
-    sql("DELETE FROM audit_logs WHERE user_id IN (SELECT id FROM users WHERE email LIKE 'zz_rbac_%')")
+    # The audit trail is append-only and hash-chained (migration v14): its entries stay, deleting them would be tampering
     sql("DELETE FROM users WHERE email LIKE 'zz_rbac_%'")
 
 cleanup()

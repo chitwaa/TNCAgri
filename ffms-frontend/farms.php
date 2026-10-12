@@ -34,7 +34,10 @@
 <div id="fieldsSection" style="display:none; margin-top:28px;">
     <div class="page-header">
         <h2 id="fieldsHeading">Fields</h2>
-        <button class="btn-primary" id="btnAddField" data-can="fields:create">+ Add Field</button>
+        <div class="pt-actions">
+            <button class="btn-secondary" id="btnFarmMap">Farm map</button>
+            <button class="btn-primary" id="btnAddField" data-can="fields:create">+ Add Field</button>
+        </div>
     </div>
     <div class="table-wrap">
         <table class="data-table" id="fieldsTable">
@@ -89,6 +92,12 @@
             <input type="hidden" id="fieldId">
             <input type="hidden" id="fieldFarmId">
             <div class="form-group"><label>Field Name *</label><input type="text" id="fieldName" required></div>
+            <div class="form-group">
+                <label>Field shape</label>
+                <button type="button" class="btn-secondary" id="btnDrawField">Draw the field on the map</button>
+                <small class="field-hint" id="fieldMapNote">Not drawn yet. Drawing it measures the size for you and puts the field on the farm map.</small>
+            </div>
+            <input type="hidden" id="fieldBoundary">
             <div class="form-row-2">
                 <div class="form-group"><label>Size (hectares) *</label><input type="number" step="0.01" id="fieldSize" required></div>
                 <div class="form-group"><label>Soil Type</label>
@@ -129,7 +138,8 @@
 <div class="modal-overlay" id="mapModal">
     <div class="modal modal-wide">
         <div class="modal-header"><h3 id="mapModalTitle">Farm location</h3><button class="modal-close" data-close="mapModal">&times;</button></div>
-        <div id="mapFrame" class="map-frame"></div>
+        <div id="mapFrame" class="map-frame lm-frame"></div>
+        <div class="lm-legend" id="mapLegend"></div>
         <p class="modal-hint" id="mapCaption"></p>
     </div>
 </div>

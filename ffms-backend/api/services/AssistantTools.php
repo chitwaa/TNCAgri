@@ -21,6 +21,8 @@ require_once __DIR__ . '/WhatIf.php';
 final class AssistantTools {
     /** Tests replace this to run stand-in controllers. */
     public static $factory = null;
+    /** When an evaluation sets this to [], every tool call is recorded here (name, arguments, result) to check grounding. */
+    public static ?array $trace = null;
 
     public static function settings(): array {
         static $cache = null;
@@ -118,11 +120,17 @@ final class AssistantTools {
                 function ($u, $a) { $d = Advisor::forUser($u, self::farmId($u, $a['farm'] ?? null), 'en', $a['category'] ?? null, 12);
                     return ['recommendations' => self::slim($d['recommendations'] ?? [], ['title', 'body', 'priority_label', 'category_label', 'farm_name', 'field_name', 'why', 'confidence_label'], 10)]; }],
 
-            'inventory_status' => ['inventory', 'list', 'Stock levels: items that are low or out, and items expiring soon.', ['type' => 'object', 'properties' => $farmP + ['category' => ['type' => 'string', 'enum' => ['seed', 'fertilizer', 'chemical', 'feed', 'veterinary', 'fuel', 'tool', 'other']]]], false,
+            'inventory_status' => ['inventory', 'list', 'Stock levels: items that are low or out, items expiring soon, and (with "item") how much of a particular item is in stock on each farm.', ['type' => 'object', 'properties' => $farmP + ['category' => ['type' => 'string', 'enum' => ['seed', 'fertilizer', 'chemical', 'feed', 'veterinary', 'fuel', 'tool', 'other']], 'item' => ['type' => 'string', 'description' => 'An item to look up by name (part of it is enough), e.g. Mancozeb']]], false,
                 function ($u, $a) { $rows = self::call('InventoryController', 'listInventory', ['farm_id' => self::farmId($u, $a['farm'] ?? null), 'category' => $a['category'] ?? null]) ?: [];
                     $low = array_values(array_filter($rows, function ($r) { return (float)$r['quantity'] <= (float)$r['reorder_level']; }));
                     $soon = array_values(array_filter($rows, function ($r) { return !empty($r['expiry_date']) && $r['expiry_date'] <= date('Y-m-d', strtotime('+60 days')); }));
-                    return ['items_total' => count($rows), 'low_or_out' => self::slim($low, ['item_name', 'category', 'quantity', 'unit', 'reorder_level', 'farm_name'], 15), 'expiring_within_60_days' => self::slim($soon, ['item_name', 'quantity', 'unit', 'expiry_date'], 12)]; }],
+                    $out = ['items_total' => count($rows), 'low_or_out' => self::slim($low, ['item_name', 'category', 'quantity', 'unit', 'reorder_level', 'farm_name'], 15), 'expiring_within_60_days' => self::slim($soon, ['item_name', 'quantity', 'unit', 'expiry_date'], 12)];
+                    if (!empty($a['item'])) {
+                        $q = mb_strtolower(trim((string)$a['item']));
+                        $out['matching_items'] = self::slim(array_values(array_filter($rows, function ($r) use ($q) { return mb_strpos(mb_strtolower($r['item_name']), $q) !== false; })), ['item_name', 'category', 'quantity', 'unit', 'reorder_level', 'expiry_date', 'farm_name'], 15);
+                        if (!$out['matching_items']) $out['matching_items_note'] = 'No item with that name is recorded on these farms.';
+                    }
+                    return $out; }],
 
             'livestock_overview' => ['animals', 'list', 'Animals on the farm by species, plus recent births, deaths and sales.', ['type' => 'object', 'properties' => $farmP], false,
                 function ($u, $a) { $rows = self::call('LivestockController', 'listAnimals', ['farm_id' => self::farmId($u, $a['farm'] ?? null)]) ?: []; $by = [];
@@ -202,7 +210,11 @@ final class AssistantTools {
             'money_position' => ['invoices', 'list', 'Overdue invoices, loans still owed and budgets that are close to or over their limit.', ['type' => 'object', 'properties' => $farmP], true,
                 function ($u, $a) { $f = self::farmId($u, $a['farm'] ?? null); $out = [];
                     $inv = self::extra('invoices', ['farm_id' => $f]) ?: [];
-                    $out['overdue_invoices'] = self::slim(array_values(array_filter($inv, function ($r) { return $r['display_status'] === 'overdue'; })), ['invoice_number', 'customer_name', 'due_date', 'balance'], 12);
+                    $over = array_values(array_filter($inv, function ($r) { return $r['display_status'] === 'overdue'; }));
+                    // The full count and total, so a shortened list is never mistaken for all of them
+                    $out['overdue_count'] = count($over);
+                    $out['overdue_total_balance'] = round(array_sum(array_map(function ($r) { return (float)$r['balance']; }, $over)), 2);
+                    $out['overdue_invoices'] = self::slim($over, ['invoice_number', 'customer_name', 'due_date', 'balance'], 12);
                     if (RBAC::allows($u['role'], 'loans', 'list')) $out['active_loans'] = self::slim(array_values(array_filter(self::extra('loans', ['farm_id' => $f]) ?: [], function ($r) { return $r['status'] === 'active'; })), ['lender', 'purpose', 'outstanding', 'end_date'], 8);
                     if (RBAC::allows($u['role'], 'budgets', 'list')) $out['budgets_at_risk'] = self::slim(array_values(array_filter(self::extra('budgets', ['farm_id' => $f]) ?: [], function ($r) { return in_array($r['state'], ['Over budget', 'Close to limit'], true); })), ['name', 'category', 'amount', 'actual', 'pct_used', 'state'], 8);
                     return $out; }],
@@ -271,14 +283,19 @@ final class AssistantTools {
     /** Run one tool for one person: role check again, trim, cap the size. Returns ['ok'=>bool, 'data'|'error'=>...]. */
     public static function run(string $name, array $u, array $args): array {
         $tools = self::forUser($u);
-        if (!isset($tools[$name])) return ['ok' => false, 'error' => 'That information is not available to this user\'s role.'];
+        if (!isset($tools[$name])) {
+            if (self::$trace !== null) self::$trace[] = ['tool' => $name, 'args' => $args, 'ok' => false, 'json' => 'not offered to this role'];
+            return ['ok' => false, 'error' => 'That information is not available to this user\'s role.'];
+        }
         try {
             $data = call_user_func($tools[$name][5], $u, $args);
             $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR);
             if (strlen($json) > 14000) { $data = self::tidy($data, 5); $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR); }
             if (strlen($json) > 14000) $data = ['_note' => 'The result was too large to show; ask a narrower question.'];
+            if (self::$trace !== null) self::$trace[] = ['tool' => $name, 'args' => $args, 'ok' => true, 'json' => json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR)];
             return ['ok' => true, 'data' => $data];
         } catch (Throwable $e) {
+            if (self::$trace !== null) self::$trace[] = ['tool' => $name, 'args' => $args, 'ok' => false, 'json' => $e->getMessage()];
             return ['ok' => false, 'error' => mb_substr($e->getMessage(), 0, 200)];
         }
     }

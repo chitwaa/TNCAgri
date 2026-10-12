@@ -181,7 +181,7 @@
 
     // ── Jump-to palette (Ctrl/⌘-K, or "/") ────────────────────────────────────
     var SYN = {
-        "dashboard.php": "home overview summary", "assistant.php": "sprout ask ai chat question help advice advisor briefing assistant", "advisor.php": "advice rules irrigate recommend", "notifications.php": "alerts notifications bell",
+        "dashboard.php": "home overview summary", "autopilot.php": "autopilot automatic robot ready confirm prepared rain guard undo run", "assistant.php": "sprout ask ai chat question help advice advisor briefing assistant", "advisor.php": "advice rules irrigate recommend", "notifications.php": "alerts notifications bell",
         "farms.php": "fields land map boundary gps team", "crops.php": "plant planting tomato maize seed growing", "irrigation.php": "water schedule pump",
         "livestock.php": "animals cattle goats chickens cows", "pests.php": "disease bug spray treatment", "weather.php": "rain forecast temperature",
         "harvest.php": "yield produce", "inventory.php": "stock seeds feed chemicals fertiliser", "equipment.php": "machines tractor maintenance",

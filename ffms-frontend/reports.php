@@ -57,6 +57,7 @@
             <tbody id="reportBody"></tbody>
         </table>
     </div>
+    <p class="panel-note" id="reportNote"></p>
 </div>
 
 <?php layoutFooter(['js/reports.js']); ?>
