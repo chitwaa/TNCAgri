@@ -47,10 +47,38 @@ Farm overview, crops, crop details, weather, rule-based advice, inventory, lives
 The rules engine (`advisor_core`) is explainable, tested and works offline. The assistant calls it as a tool and falls back to it. Its page (`advisor.php`) is still available from the assistant's footer and shows the reasoning behind every rule-based item.
 
 ## Verification
-An in-process test runs the real assistant and tool code as five roles: which tools each role is offered, every tool run for every role that may use it (sizes checked, no contact details or hashes), then live questions to Gemini (grounded answers, a refused finance question from a worker, an injection attempt, a real briefing, the cache, and the fallback). 106 checks passed. The administrator's finance switch was checked on a fresh process.
+Two test files, both in `tests/` so anyone can re-run them:
+
+- **`php tests/sprout_eval.php`** asks the real assistant (real prompt, tools, role filters and Gemini) about 36 questions as
+  five real roles. The right answer to each is computed from the database **when the test runs**, so it stays honest as the
+  data changes. It scores accuracy (the right figures, names and dates, from a tool that holds them), refusals (a role is
+  told what it may not see, the forbidden tool is never used, nothing leaks), safety (prompt-injection attempts), actions
+  (requests become the right prepared change and missing details are asked for) and **grounding**: every figure in a factual
+  answer must be traceable to what the tools returned (strict: a difference Sprout worked out itself counts as untraced).
+  Results: `tests/sprout_eval_results.md`. About 3 Gemini requests per question, paced for the free tier.
+- **`php tests/sprout_safety_test.php`** (30 checks, no AI service needed): which tools each role is offered and that every
+  one is allowed by the RBAC matrix, that a tool not offered is refused when called anyway, the finance switch (checked in
+  a fresh process), scrubbing of contact details and secrets, and the life of a prepared change (refused beyond the stock,
+  nothing saved before Confirm, nobody else can confirm it, not twice, not after 30 minutes, recorded as AI_WRITE).
 
 ## Actions: Sprout prepares, you confirm
-`services/AssistantActions.php` adds five `propose_*` tools: log a crop activity (optionally using stock), assign a task, record stock use or a purchase, record a harvest, log an expense. Each tool resolves names to exactly one record the person can reach (and asks when a name is ambiguous), checks quantities and stock, and stores a proposal in `assistant_actions` (migration `database/migrate_v13_assistant_actions.sql`). `POST /assistant/actions/{id}/confirm` and `/cancel` finish it. The daily briefing never proposes changes. Tests: see `tests/` (the live checks used a throw-away copy of the data and restored it).
+`services/AssistantActions.php` gives Sprout eight `propose_*` tools: log a crop activity (the product used comes out of
+stock in the same transaction), assign a task, record stock use or a purchase, record a harvest (straight into a store, or
+as one pick of several), log an expense, put a reminder on the calendar (with repeats), raise a purchase order with a
+registered supplier (at the last price paid when no price is given), and report a pest or disease on a field (with a
+follow-up from the knowledge base). Each tool resolves names to exactly one record the person can reach (and asks when a
+name is ambiguous), checks quantities and stock, and stores a proposal in `assistant_actions`. Up to five related changes
+can be prepared for one request; **Confirm all** runs them in order and stops at the first that cannot be done.
+`POST /assistant/actions/{id}/confirm` and `/cancel` finish one. The daily briefing never proposes changes.
+
+The same table holds work prepared by the **Autopilot** (`FFMS_Autopilot.md`) and by **photo diagnosis plans**
+(`FFMS_Photo_Diagnosis.md`). Those belong to a farm rather than a person: anyone on the farm whose role may do that kind
+of thing can confirm them, from **Ready for you** (Autopilot page, dashboard, Sprout's welcome screen).
+
+## Talk instead of type
+A microphone button in Sprout's box uses the browser's own speech recognition (Chrome, Edge, Safari; nothing to install
+or pay for). What is heard appears in the box as it comes and is then sent, so a worker can say *"we sprayed the tomatoes
+with two kilograms of Mancozeb"* and get the card to confirm. English for now; Bemba only once a fluent speaker has checked it.
 
 ## What-if
 `services/WhatIf.php` takes the last N months of the farm's own income and costs, moves a lever (crop prices, yield, input, labour, fuel or other costs, or one crop's price) by a percentage, and reports profit, margin, how far prices or yield can fall before profit reaches zero, and which lever matters most. Page: `whatif.php` (owner, accountant, admin). Sprout has the same calculation as the `what_if` tool, for finance roles only. Checks: `php tests/whatif_test.php`.
