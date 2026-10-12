@@ -18,8 +18,10 @@ define('APP_DEBUG', filter_var(getenv('APP_DEBUG') ?: false, FILTER_VALIDATE_BOO
 define('ALLOWED_ORIGINS', array_filter(array_map('trim', explode(',',
     getenv('ALLOWED_ORIGINS') ?: 'http://localhost,http://127.0.0.1,http://localhost:5173'))));
 
-// Default timezone
-date_default_timezone_set('UTC');
+// The farms' own clock. PHP and the database must agree on what "today" is (alerts, expiries, the Autopilot), so the
+// database session is set to the same offset in db.php. Zambia is UTC+2 all year (no daylight saving).
+$tz = getenv('APP_TIMEZONE') ?: 'Africa/Lusaka';
+if (!@date_default_timezone_set($tz)) date_default_timezone_set('Africa/Lusaka');
 
 // App settings
 define('APP_NAME', 'Full Farm Management System');
