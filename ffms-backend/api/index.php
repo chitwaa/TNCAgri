@@ -100,6 +100,7 @@ require_once __DIR__ . '/controllers/InsightController.php';
 require_once __DIR__ . '/controllers/AssistantController.php';
 require_once __DIR__ . '/controllers/VisionController.php';
 require_once __DIR__ . '/controllers/WhatIfController.php';
+require_once __DIR__ . '/controllers/AutopilotController.php';
 
 // Extract requested path
 $uri = $_SERVER['REQUEST_URI'] ?? '/';
@@ -473,6 +474,30 @@ try {
         (new VisionController())->image((int)$m[1]);
     } elseif (preg_match('#^/vision/photos/(\d+)/link$#', $path, $m) && $method === 'POST') {
         (new VisionController())->link((int)$m[1]);
+    } elseif ($path === '/vision/plan' && $method === 'POST') {
+        (new VisionController())->plan();
+    } elseif ($path === '/autopilot' && $method === 'GET') {
+        (new AutopilotController())->status();
+    } elseif ($path === '/autopilot/run' && $method === 'POST') {
+        (new AutopilotController())->runNow();
+    } elseif ($path === '/autopilot/tick' && $method === 'POST') {
+        (new AutopilotController())->tick();
+    } elseif ($path === '/autopilot/cron' && ($method === 'GET' || $method === 'POST')) {
+        (new AutopilotController())->cron();
+    } elseif ($path === '/autopilot/settings' && ($method === 'PUT' || $method === 'POST')) {
+        (new AutopilotController())->updateSettings();
+    } elseif (preg_match('#^/autopilot/events/(\d+)/undo$#', $path, $m) && $method === 'POST') {
+        (new AutopilotController())->undo((int)$m[1]);
+    } elseif ($path === '/actions/inbox' && $method === 'GET') {
+        (new AutopilotController())->inbox();
+    } elseif (preg_match('#^/actions/plans/(\d+)/(confirm|dismiss)$#', $path, $m) && $method === 'POST') {
+        (new AutopilotController())->decidePlan((int)$m[1], $m[2]);
+    } elseif (preg_match('#^/actions/(\d+)/(confirm|dismiss)$#', $path, $m) && $method === 'POST') {
+        (new AutopilotController())->decide((int)$m[1], $m[2]);
+    } elseif (preg_match('#^/farms/(\d+)/map$#', $path, $m) && $method === 'GET') {
+        (new FarmController())->farmMap((int)$m[1]);
+    } elseif ($path === '/audit-logs/verify' && $method === 'GET') {
+        (new AuditController())->verify();
     } elseif ($path === '/assistant/chat' && $method === 'POST') {
         (new AssistantController())->chat();
     } elseif ($path === '/assistant/briefing' && $method === 'GET') {

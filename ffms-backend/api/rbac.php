@@ -167,6 +167,13 @@ class RBAC {
             // What-if scenarios work on the farm's income and costs, so they follow the finance roles
             'whatif'        => ['view' => self::OCX],
             'notifications' => ['list' => self::ANY, 'mark_read' => self::ANY, 'mark_all_read' => self::ANY],
+            // The Autopilot: everyone sees what it did on their farms; owners and managers may run it; only administrators change its switches
+            'autopilot'        => ['view' => self::ANY, 'run' => self::OMX, 'settings' => self::X],
+            // Work the system prepared for people to confirm. Who may confirm a step is decided per step by the step's own
+            // resource (a purchase order needs purchase_orders:create, a reminder needs reminders:create ...)
+            'prepared_actions' => ['list' => self::ANY, 'decide' => self::ANY],
+            // The living farm map: anyone with access to the farm
+            'farm_map'         => ['view' => self::ANY],
             'reports'       => ['generate' => ['admin', 'farm_owner', 'manager', 'agronomist', 'accountant']],
         ];
     }
