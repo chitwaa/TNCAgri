@@ -1,0 +1,14 @@
+{
+  "name": "TNC Agri",
+  "short_name": "TNC Agri",
+  "description": "Farm management: crops, livestock, stock, money and an assistant that works with your records.",
+  "start_url": "dashboard.php",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1e1510",
+  "theme_color": "#1e1510",
+  "icons": [
+    { "src": "images/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

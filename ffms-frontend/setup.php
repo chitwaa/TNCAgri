@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>TNC Agri Setup</title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&amp;display=swap">
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/style.css?v=<?php echo @filemtime(__DIR__ . '/css/style.css'); ?>">
     <style>
         body { background:#edf3ee; font-family:'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; }
         .setup-card { background:#fff; border-radius:16px; padding:36px 32px; max-width:560px; width:100%; box-shadow:0 12px 32px rgba(0,0,0,.14); }

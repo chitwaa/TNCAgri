@@ -39,6 +39,8 @@
         "<a href='advisor.php'>See the rule-based advice</a>.</p>";
 
     var stage = document.getElementById("aiStage"), thread = document.getElementById("aiThread");
+    // A phone has room for a short prompt only
+    if (window.matchMedia && matchMedia("(max-width: 520px)").matches) document.getElementById("aiInput").placeholder = "Ask Sprout, or tap the mic";
     var input = document.getElementById("aiInput"), sendBtn = document.getElementById("aiSend");
     var newBtn = document.getElementById("aiNew"), histBtn = document.getElementById("aiHistoryBtn"), histMenu = document.getElementById("aiHistoryMenu");
 
@@ -200,7 +202,7 @@
                 else if (ev.error !== "no-speech" && ev.error !== "aborted") p.showAlert("pageAlert", "Could not hear that (" + ev.error + "). Try again or type it.", "error");
             };
             rec.onend = function () {
-                mic.classList.remove("is-on"); input.placeholder = "Ask Sprout about your farm, or tap the microphone and say it"; rec = null;
+                mic.classList.remove("is-on"); input.placeholder = window.innerWidth <= 520 ? "Ask Sprout, or tap the mic" : "Ask Sprout about your farm, or tap the microphone and say it"; rec = null;
                 if (heard.trim()) ask(heard.trim());
             };
             try { rec.start(); } catch (err) { rec = null; mic.classList.remove("is-on"); }
