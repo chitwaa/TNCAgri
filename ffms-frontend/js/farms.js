@@ -34,7 +34,7 @@
         body.innerHTML = farms.map(function (f) {
             var actions = "<td class='actions'><button class='btn-secondary' onclick='viewFields(" + f.id + ")'>Fields</button>";
             if (p.can("farm_members", "list")) actions += "<button class='btn-secondary' onclick='openTeam(" + f.id + ")'>Team (" + (f.members_count || 0) + ")</button>";
-            if (f.latitude && f.longitude) actions += "<button class='btn-secondary' onclick='openMap(" + f.id + ")'>Map</button>";
+            if ((f.latitude && f.longitude) || f.boundary || parseInt(f.fields_count, 10) > 0) actions += "<button class='btn-secondary' onclick='openMap(" + f.id + ")'>Map</button>";
             if (canEdit) {
                 actions += "<button class='btn-edit' onclick='editFarm(" + f.id + ")'>Edit</button>";
                 if (p.can("farms", "delete")) actions += "<button class='btn-danger' onclick='deleteFarm(" + f.id + ")'>Delete</button>";
@@ -131,7 +131,8 @@
                 if (p.can("fields", "delete")) actions += "<button class='btn-danger' onclick='deleteField(" + fld.id + ")'>Delete</button>";
             }
             actions += "</td>";
-            return "<tr><td><strong>"+p.escHtml(fld.name)+"</strong></td><td>"+(parseFloat(fld.size_hectares)||0).toFixed(2)+" ha</td><td>"+p.escHtml(fld.soil_type||"—")+"</td><td>"+(fld.active_crops_count||0)+"</td>"+actions+"</tr>";
+            var shape = fld.boundary ? " <span class='badge badge-green' title='Drawn on the map: " + (fld.drawn_ha || 0).toFixed(2) + " ha'>on map</span>" : "";
+            return "<tr><td><strong>"+p.escHtml(fld.name)+"</strong>"+shape+"</td><td>"+(parseFloat(fld.size_hectares)||0).toFixed(2)+" ha</td><td>"+p.escHtml(fld.soil_type||"—")+"</td><td>"+(fld.active_crops_count||0)+"</td>"+actions+"</tr>";
         }).join("");
     }
 
@@ -146,6 +147,8 @@
         document.getElementById("fieldName").value   = fld.name;
         document.getElementById("fieldSize").value   = fld.size_hectares;
         document.getElementById("fieldSoil").value   = fld.soil_type||"Loamy";
+        document.getElementById("fieldBoundary").value = fld.boundary ? JSON.stringify(fld.boundary) : "";
+        fieldNote(fld.boundary, null);
         document.getElementById("fieldModalTitle").textContent = "Edit Field";
         p.openModal("fieldModal");
     };
@@ -154,9 +157,15 @@
         e.preventDefault();
         var id     = document.getElementById("fieldId").value;
         var farmId = document.getElementById("fieldFarmId").value || selectedFarmId;
-        var payload = { name:document.getElementById("fieldName").value.trim(), size_hectares:parseFloat(document.getElementById("fieldSize").value), soil_type:document.getElementById("fieldSoil").value };
+        var b = document.getElementById("fieldBoundary").value;
+        var payload = { name:document.getElementById("fieldName").value.trim(), size_hectares:parseFloat(document.getElementById("fieldSize").value), soil_type:document.getElementById("fieldSoil").value, boundary: b ? JSON.parse(b) : null };
         var req = id ? FFMS.api.put("/fields/"+id, payload) : FFMS.api.post("/farms/"+farmId+"/fields", payload);
-        req.then(function () { p.closeModal("fieldModal"); p.showAlert("pageAlert","Field saved.","success"); viewFields(selectedFarmId); }).catch(function (err) { p.showAlert("pageAlert",err.message,"error"); });
+        req.then(function (saved) {
+            p.closeModal("fieldModal");
+            var warn = saved && saved.warnings && saved.warnings.length ? " " + saved.warnings.join(" ") : "";
+            p.showAlert("pageAlert", "Field saved." + warn, warn ? "warning" : "success");
+            viewFields(selectedFarmId); loadFarms();
+        }).catch(function (err) { p.showAlert("pageAlert",err.message,"error"); });
     });
 
     window.deleteField = function (id) {
@@ -166,7 +175,29 @@
         });
     };
 
-    function clearFieldForm() { ["fieldId","fieldName","fieldSize"].forEach(function (i) { document.getElementById(i).value=""; }); document.getElementById("fieldSoil").value="Loamy"; }
+    function clearFieldForm() { ["fieldId","fieldName","fieldSize","fieldBoundary"].forEach(function (i) { document.getElementById(i).value=""; }); document.getElementById("fieldSoil").value="Loamy"; fieldNote(null, null); }
+
+    // ── Drawing a field: the farm boundary and the other fields are shown faintly, the size is measured for you ──
+    function fieldNote(boundary, hectares) {
+        var el = document.getElementById("fieldMapNote");
+        if (boundary && boundary.length >= 3) {
+            var ha = hectares || FFMS.mapPicker.measure(boundary).hectares;
+            el.textContent = "Drawn on the map: " + boundary.length + " corners, about " + ha.toFixed(2) + " ha. It shows on the farm map.";
+        } else el.textContent = "Not drawn yet. Drawing it measures the size for you and puts the field on the farm map.";
+    }
+    document.getElementById("btnDrawField").addEventListener("click", function () {
+        var farm = farmStore[document.getElementById("fieldFarmId").value || selectedFarmId] || {};
+        var b = document.getElementById("fieldBoundary").value, me = document.getElementById("fieldId").value;
+        var others = allFields.filter(function (f) { return String(f.id) !== String(me) && f.boundary; }).map(function (f) { return { name: f.name, boundary: f.boundary }; });
+        var fb = null; try { fb = farm.boundary ? JSON.parse(farm.boundary) : null; } catch (e) {}
+        FFMS.mapPicker.pick({ boundary: b ? JSON.parse(b) : null, drawOnly: true, title: "Draw the field: " + (document.getElementById("fieldName").value || "new field"),
+                              lat: farm.latitude || null, lng: farm.longitude || null, reference: { farm: fb, fields: others } }, function (r) {
+            document.getElementById("fieldBoundary").value = r.boundary ? JSON.stringify(r.boundary) : "";
+            if (r.hectares) document.getElementById("fieldSize").value = r.hectares.toFixed(2);
+            fieldNote(r.boundary, r.hectares);
+        });
+    });
+    document.getElementById("btnFarmMap").addEventListener("click", function () { if (selectedFarmId) openMap(selectedFarmId); });
 
 
     // ── Farm team ─────────────────────────────────────────────────────────────
@@ -217,18 +248,28 @@
         });
     };
 
-    // ── Map (shows the drawn boundary when there is one) ──────────────────────
+    // ── The living farm map: every drawn field coloured by what is happening on it ──
     window.openMap = function (farmId) {
         var f = farmStore[farmId] || {};
-        var lat = parseFloat(f.latitude), lng = parseFloat(f.longitude);
-        if (isNaN(lat) || isNaN(lng)) return;
-        var boundary = null, area = "";
-        try { boundary = f.boundary ? JSON.parse(f.boundary) : null; } catch (e) { boundary = null; }
-        if (boundary && boundary.length >= 3) area = " · boundary about " + FFMS.mapPicker.measure(boundary).hectares.toFixed(1) + " ha";
-        document.getElementById("mapModalTitle").textContent = f.name || "Farm location";
-        document.getElementById("mapCaption").innerHTML = "GPS " + lat.toFixed(5) + ", " + lng.toFixed(5) + area + " · <a target='_blank' rel='noopener' href='https://www.openstreetmap.org/?mlat=" + lat + "&mlon=" + lng + "#map=15/" + lat + "/" + lng + "'>Open in OpenStreetMap</a>";
+        document.getElementById("mapModalTitle").textContent = (f.name || "Farm") + " — farm map";
+        document.getElementById("mapCaption").textContent = "";
+        document.getElementById("mapLegend").innerHTML = "";
         p.openModal("mapModal");
-        FFMS.mapPicker.view(document.getElementById("mapFrame"), { lat: lat, lng: lng, boundary: boundary });
+        var frame = document.getElementById("mapFrame");
+        frame.innerHTML = "<p class='state-loading'>Loading map…</p>";
+        FFMS.api.get("/farms/" + farmId + "/map").then(function (d) {
+            FFMS.mapPicker.living(frame, d);
+            var S = FFMS.mapPicker.STATUS, used = {};
+            (d.fields || []).forEach(function (x) { if (x.boundary) used[x.status] = (used[x.status] || 0) + 1; });
+            document.getElementById("mapLegend").innerHTML = Object.keys(S).filter(function (k) { return used[k]; }).map(function (k) {
+                return "<span class='lm-key'><i style='background:" + S[k][0] + "'></i>" + p.escHtml(S[k][1]) + " (" + used[k] + ")</span>";
+            }).join("");
+            var undrawn = (d.fields || []).filter(function (x) { return !x.boundary; }).map(function (x) { return x.name; });
+            var cap = d.drawn + " of " + d.total + " field" + (d.total === 1 ? "" : "s") + " drawn. Click a field for its crop, stage, pests and watering.";
+            if (undrawn.length) cap += " Not drawn yet: " + undrawn.join(", ") + " (Fields → Edit → Draw the field on the map).";
+            if (d.farm && d.farm.lat != null) cap += " GPS " + (+d.farm.lat).toFixed(5) + ", " + (+d.farm.lng).toFixed(5) + ".";
+            document.getElementById("mapCaption").textContent = cap;
+        }).catch(function (err) { frame.innerHTML = "<p class='state-empty'>" + p.escHtml(err.message) + "</p>"; });
     };
 
     // ── Field history / crop rotation ─────────────────────────────────────────

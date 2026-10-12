@@ -172,7 +172,7 @@
         }
         body.innerHTML = schedules.map(function (s) {
             return "<tr>" +
-                "<td>" + p.fmtDate(s.scheduled_date) + "</td>" +
+                "<td>" + p.fmtDate(s.scheduled_date) + (s.postponed_from ? "<div class='cell-sub' title='" + p.escHtml(s.auto_note || "") + "'>" + FFMS.icon("bolt", 12) + " moved from " + p.fmtDate(s.postponed_from) + " (rain)</div>" : (s.auto_note ? "<div class='cell-sub'>" + p.escHtml(s.auto_note) + "</div>" : "")) + "</td>" +
                 "<td>#" + s.system_id + "</td>" +
                 "<td>" + (s.duration_minutes || "—") + "</td>" +
                 "<td>" + (s.water_used_liters ? parseFloat(s.water_used_liters).toLocaleString() : "—") + "</td>" +

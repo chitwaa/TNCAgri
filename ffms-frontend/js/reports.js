@@ -77,6 +77,7 @@
         document.getElementById("reportTitle").textContent =
             (titles[type] || type) + " — " + result.date_range.from + " to " + result.date_range.to;
 
+        var rn = document.getElementById("reportNote"); if (rn) rn.textContent = "";
         switch (type) {
             case "financial":      renderFinancial(data);    break;
             case "crop-production":renderCropProd(data);     break;
@@ -325,11 +326,14 @@
         setHead(["Crop", "Field", "Harvested (kg)", "Revenue", "Cost", "Profit", "Profit / ha", "Cost / kg", "ROI"]);
         setBody(data.crops || [], function (r) {
             return ["<strong>" + p.escHtml(r.crop_name) + "</strong>" + (r.variety ? "<div class='cell-sub'>" + p.escHtml(r.variety) + "</div>" : ""),
-                p.escHtml(r.field_name), parseFloat(r.harvested_kg).toLocaleString(), p.fmtCurrency(r.revenue), p.fmtCurrency(r.cost),
+                p.escHtml(r.field_name), parseFloat(r.harvested_kg).toLocaleString(), p.fmtCurrency(r.revenue),
+                p.fmtCurrency(r.cost) + (parseFloat(r.inputs_used) > 0 ? "<div class='cell-sub'>incl. " + p.fmtCurrency(r.inputs_used) + " stock used</div>" : ""),
                 "<strong style='color:" + (r.profit >= 0 ? "#2e7d32" : "#c62828") + "'>" + p.fmtCurrency(r.profit) + "</strong>",
                 r.profit_per_ha != null ? p.fmtCurrency(r.profit_per_ha) : "—", r.cost_per_kg != null ? p.fmtCurrency(r.cost_per_kg) : "—",
                 r.roi_pct != null ? r.roi_pct + "%" : "—"];
         }, "No crops found. Tag expenses to a crop in Finance and link sales to a harvest to see profitability.");
+        var note = document.getElementById("reportNote");
+        if (note) note.textContent = "Cost = expenses tagged to the crop + stock it used (sprays, fertiliser) at the unit cost set under Post-harvest > Stock value.";
     }
 
     function setHead(cols) {

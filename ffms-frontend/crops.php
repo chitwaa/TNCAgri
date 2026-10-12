@@ -101,7 +101,11 @@
                 </div>
                 <div class="form-group"><label>Date *</label><input type="date" id="actDate" required></div>
             </div>
-            <div class="form-group"><label>Details</label><input type="text" id="actNotes" maxlength="250" placeholder="Product, rate per hectare, method, weather conditions…"></div>
+            <div class="form-row-2" id="actStockRow">
+                <div class="form-group"><label>Product used from stock</label><select id="actItem"><option value="">None from stock</option></select></div>
+                <div class="form-group"><label>Quantity used</label><input type="number" step="0.01" min="0" id="actQty" placeholder="In the stock unit"><small class="field-hint" id="actQtyHint">It comes out of inventory with this activity.</small></div>
+            </div>
+            <div class="form-group"><label>Details</label><input type="text" id="actNotes" maxlength="250" placeholder="Rate per hectare, method, weather conditions…"></div>
             <div class="modal-actions"><button type="submit" class="btn-primary">Save activity</button></div>
         </form>
     </div>

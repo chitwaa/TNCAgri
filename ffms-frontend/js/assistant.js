@@ -31,7 +31,8 @@
         "<section class='ai-admin' id='aiAdmin' hidden></section>" +
         "<div class='ai-stage' id='aiStage'><div class='ai-thread' id='aiThread'></div></div>" +
         "<form id='aiForm' class='ai-composer'>" +
-            "<textarea id='aiInput' rows='1' maxlength='1200' placeholder='Ask Sprout about your farm' aria-label='Your question'></textarea>" +
+            "<textarea id='aiInput' rows='1' maxlength='1200' placeholder='Ask Sprout about your farm, or tap the microphone and say it' aria-label='Your question'></textarea>" +
+            "<button type='button' class='ai-mic' id='aiMic' hidden aria-label='Speak instead of typing' title='Speak instead of typing'>" + FFMS.icon("mic", 18) + "</button>" +
             "<button type='submit' class='ai-send' id='aiSend' aria-label='Send'>" + FFMS.icon("send", 18) + "</button>" +
         "</form>" +
         "<p class='ai-foot'>Sprout answers from your own records and shows what each answer is based on. Your question and those records are sent to Google's Gemini service, so check anything important. " +
@@ -62,8 +63,22 @@
                 "<p>Ask me anything about your farm &mdash; crops, weather, stock, animals or your team. I answer from your own records.</p>" +
                 "<div class='ai-prompts'>" + brief + chips + "</div>" +
                 (doIt ? "<h2 class='ai-sub'>Or have Sprout do it &mdash; you confirm before anything is saved</h2><div class='ai-prompts'>" + doIt + "</div>" : "") +
+                "<div id='aiWaiting'></div>" +
             "</div>";
         started = false;
+        waiting();
+    }
+
+    // What the Autopilot has prepared and is waiting for this person: one line, linking to where it can be confirmed
+    function waiting() {
+        if (!p.can("autopilot", "view")) return;
+        api.get("/actions/inbox").then(function (groups) {
+            var box = document.getElementById("aiWaiting");
+            if (!box || !groups || !groups.length) return;
+            var n = groups.reduce(function (k, g) { return k + g.cards.length; }, 0);
+            box.innerHTML = "<a class='ai-waiting' href='autopilot.php'>" + FFMS.icon("bolt", 16) + "<span><strong>" + n + " thing" + (n === 1 ? " is" : "s are") + " ready for you to confirm</strong>" +
+                "<small>" + esc(groups[0].cards[0].title) + (groups.length > 1 ? " and " + (groups.length - 1) + " more" : "") + "</small></span>" + FFMS.icon("chevron", 15) + "</a>";
+        }).catch(function () {});
     }
 
     function bubble(kind, html, extra) {
@@ -132,7 +147,27 @@
         });
     }
 
+    // Several changes prepared at once: confirm them in order, stopping at the first that cannot be done
+    function confirmAll(btn) {
+        var box = btn.closest(".ai-actions"), msg = btn.parentNode.querySelector(".ai-action-msg");
+        var cards = Array.prototype.slice.call(box.querySelectorAll(".ai-action.is-pending"));
+        btn.disabled = true; msg.classList.remove("is-error"); msg.textContent = "Confirming…";
+        var done = 0;
+        (function next() {
+            var card = cards.shift();
+            if (!card) { msg.textContent = done + " done."; btn.remove(); p.showAlert("pageAlert", done + " changes saved.", "success"); return; }
+            api.post("/assistant/actions/" + card.getAttribute("data-action-id") + "/confirm", {}).then(function (d) {
+                card.className = "ai-action is-" + d.status;
+                card.querySelector(".ai-action-head").textContent = "Done";
+                card.querySelector(".ai-action-foot").innerHTML = "<span class='ai-action-msg'>" + (d.summary || []).map(esc).join(" &middot; ") + "</span>";
+                done++; next();
+            }).catch(function (err) { btn.disabled = false; msg.textContent = (err.message || "That could not be done.") + " The ones above are saved."; msg.classList.add("is-error"); });
+        })();
+    }
+
     thread.addEventListener("click", function (e) {
+        var all = e.target.closest("[data-act-all]");
+        if (all) { confirmAll(all); return; }
         var act = e.target.closest("[data-act]");
         if (act) { decide(act); return; }
         if (e.target.closest("[data-brief]")) { briefing(); return; }
@@ -143,6 +178,34 @@
     input.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(input.value); } });
     function autosize() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 160) + "px"; }
     input.addEventListener("input", autosize);
+
+    // ── Talk instead of type ──────────────────────────────────────────────────
+    // The browser's own speech recognition (Chrome, Edge, Safari): nothing extra is installed or paid for. What was heard
+    // is shown in the box as it comes, then sent; anything Sprout prepares still waits for Confirm.
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition, mic = document.getElementById("aiMic"), rec = null, heard = "";
+    if (SR && mic) {
+        mic.hidden = false;
+        mic.addEventListener("click", function () {
+            if (rec) { rec.stop(); return; }
+            rec = new SR();
+            rec.lang = "en-GB"; rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = false;
+            heard = "";
+            mic.classList.add("is-on"); input.placeholder = "Listening… speak now";
+            rec.onresult = function (ev) {
+                var t = ""; for (var i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript;
+                heard = t; input.value = t; autosize();
+            };
+            rec.onerror = function (ev) {
+                if (ev.error === "not-allowed" || ev.error === "service-not-allowed") p.showAlert("pageAlert", "Allow the microphone for this site to talk to Sprout.", "error");
+                else if (ev.error !== "no-speech" && ev.error !== "aborted") p.showAlert("pageAlert", "Could not hear that (" + ev.error + "). Try again or type it.", "error");
+            };
+            rec.onend = function () {
+                mic.classList.remove("is-on"); input.placeholder = "Ask Sprout about your farm, or tap the microphone and say it"; rec = null;
+                if (heard.trim()) ask(heard.trim());
+            };
+            try { rec.start(); } catch (err) { rec = null; mic.classList.remove("is-on"); }
+        });
+    }
 
     // ── Earlier conversations ─────────────────────────────────────────────────
     function showThread(msgs) {

@@ -153,6 +153,10 @@
             <div class="form-group"><label>Product / details</label>
                 <input type="text" id="reportTreatmentDetails" maxlength="255" placeholder="Product name, dosage, how it was applied">
             </div>
+            <div class="form-row-2" id="reportStockRow">
+                <div class="form-group"><label>Product used from stock</label><select id="reportItem"><option value="">None from stock</option></select></div>
+                <div class="form-group"><label>Quantity used</label><input type="number" id="reportQtyUsed" min="0" step="0.01" placeholder="In the stock unit"><small class="field-hint" id="reportQtyHint">It comes out of inventory when the report is saved.</small></div>
+            </div>
             <div class="form-row-2">
                 <div class="form-group"><label>Cost (ZMW)</label>
                     <input type="number" id="reportCost" min="0" step="0.01" placeholder="0.00" inputmode="decimal">

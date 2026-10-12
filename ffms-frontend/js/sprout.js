@@ -53,7 +53,10 @@
             "<div class='ai-action-title'>" + esc(a.title || "") + "</div><ul>" + lines + "</ul>" + foot + "</div>";
     }
     function actionsHtml(list) {
-        return list && list.length ? "<div class='ai-actions'>" + list.map(actionCard).join("") + "</div>" : "";
+        if (!list || !list.length) return "";
+        var pending = list.filter(function (a) { return (a.status || "pending") === "pending"; }).length;
+        return "<div class='ai-actions'>" + list.map(actionCard).join("") +
+            (pending > 1 ? "<div class='ai-actions-all'><button type='button' class='btn-primary btn-sm' data-act-all='1'>Confirm all " + pending + "</button><span class='ai-action-msg' role='status'></span></div>" : "") + "</div>";
     }
 
     function answerHtml(m) {
@@ -81,7 +84,9 @@
         ["Log that we sprayed the tomatoes with Mancozeb today, 2 kg", "crop_activities|create"],
         ["Ask Agnes to weed the home plot on Friday", "employee_tasks|create"],
         ["We harvested 500 kg of onions today", "harvests|create"],
-        ["We paid K450 for fuel today", "finance_transactions|create"]
+        ["We paid K450 for fuel today", "finance_transactions|create"],
+        ["Remind me to top-dress the maize with urea next Monday", "reminders|create"],
+        ["There is fall armyworm on Maize Block A, quite bad", "pest_disease_reports|create"]
     ];
     function actionSuggestionsFor(limit) {
         return DO_IT.filter(function (s) {

@@ -3,7 +3,10 @@
  * Uses Leaflet (loaded on first use) with free OpenStreetMap / Esri satellite tiles and OSM Nominatim search: no API key.
  *
  *   FFMS.mapPicker.pick({lat, lng, boundary}, function (result) {...})   // result: {lat, lng, boundary|null, hectares|null}
+ *   FFMS.mapPicker.pick({boundary, drawOnly: true, title, reference: {farm: [[lat,lng]..], fields: [{name, boundary}]}}, cb)
+ *                                                                          // draw a FIELD, with the farm and other fields shown faintly
  *   FFMS.mapPicker.view(containerEl, {lat, lng, boundary, name})        // read-only display
+ *   FFMS.mapPicker.living(containerEl, data)                             // the farm with every field coloured by what is happening on it
  *
  * Needs the markup in farms.php (#mapPickerModal). If the map library cannot be loaded (offline), the caller's
  * manual latitude/longitude fields still work, and a clear message is shown instead of a blank box.
@@ -71,8 +74,8 @@
     function fmtHa(h) { return h < 10 ? h.toFixed(2) : h.toFixed(1); }
 
     // ── Picker ────────────────────────────────────────────────────────────────
-    var map = null, pinLayer = null, polyLayer = null, vertexLayer = null;
-    var mode = "pin", points = [], pin = null, onApply = null;
+    var map = null, pinLayer = null, polyLayer = null, vertexLayer = null, refLayer = null;
+    var mode = "pin", points = [], pin = null, onApply = null, drawOnly = false;
 
     function $(id) { return document.getElementById(id); }
 
@@ -80,13 +83,14 @@
     function vertexIcon() { return L.divIcon({ className: "mp-vertex", iconSize: [16, 16], iconAnchor: [8, 8] }); }
 
     function setMode(m) {
+        if (drawOnly) m = "draw";
         mode = m;
         $("mpModePin").classList.toggle("active", m === "pin");
         $("mpModeDraw").classList.toggle("active", m === "draw");
         $("mpDrawTools").style.display = m === "draw" ? "" : "none";
         $("mpHelp").textContent = m === "pin"
             ? "Click the map where the farm is. Drag the pin to adjust."
-            : "Click each corner of the farm in turn. Drag a corner to adjust it; double-click a corner to remove it.";
+            : "Click each corner of the " + (drawOnly ? "field" : "farm") + " in turn. Drag a corner to adjust it; double-click a corner to remove it." + (drawOnly ? " The farm boundary and the other fields are shown faintly for reference." : "");
         redraw();
     }
 
@@ -124,7 +128,7 @@
         if (map) return;
         map = L.map("mpMap", { zoomControl: true, doubleClickZoom: false }).setView([-13.1, 27.8], 6);
         baseLayers(map);
-        pinLayer = L.layerGroup().addTo(map); polyLayer = L.layerGroup().addTo(map); vertexLayer = L.layerGroup().addTo(map);
+        refLayer = L.layerGroup().addTo(map); pinLayer = L.layerGroup().addTo(map); polyLayer = L.layerGroup().addTo(map); vertexLayer = L.layerGroup().addTo(map);
         map.on("click", function (e) {
             if (mode === "pin") pin = [e.latlng.lat, e.latlng.lng];
             else points.push([e.latlng.lat, e.latlng.lng]);
@@ -187,18 +191,35 @@
 
     function pick(start, cb) {
         onApply = cb; start = start || {};
+        drawOnly = !!start.drawOnly;
         wire();
+        var title = document.querySelector("#mapPickerModal .modal-header h3");
+        if (title) title.textContent = start.title || "Set farm position";
+        $("mpModePin").style.display = drawOnly ? "none" : "";
+        $("mpModeDraw").style.display = drawOnly ? "none" : "";
         FFMS.page.openModal("mapPickerModal");
         $("mpMapError").style.display = "none"; $("mpResults").style.display = "none"; $("mpSearch").value = "";
         loadLeaflet().then(function () {
             ensureMap();
+            refLayer.clearLayers();
+            var refBounds = [];
+            var ref = start.reference || {};
+            if (ref.farm && ref.farm.length >= 3) { L.polygon(ref.farm, { color: "#c65a1e", weight: 2, dashArray: "6 5", fill: false, interactive: false }).addTo(refLayer); refBounds = refBounds.concat(ref.farm); }
+            (ref.fields || []).forEach(function (f) {
+                if (!f.boundary || f.boundary.length < 3) return;
+                L.polygon(f.boundary, { color: "#ffffff", weight: 1, fillColor: "#ffffff", fillOpacity: 0.12, interactive: false }).addTo(refLayer)
+                    .bindTooltip(esc(f.name), { permanent: true, direction: "center", className: "mp-ref-label" });
+                refBounds = refBounds.concat(f.boundary);
+            });
             points = (start.boundary && start.boundary.length >= 3) ? start.boundary.map(function (p) { return [+p[0], +p[1]]; }) : [];
             pin = (!points.length && start.lat != null && start.lng != null && start.lat !== "") ? [+start.lat, +start.lng] : null;
-            setMode(points.length ? "draw" : "pin");
+            setMode(points.length || drawOnly ? "draw" : "pin");
             setTimeout(function () {
                 map.invalidateSize();
                 if (points.length) map.fitBounds(L.latLngBounds(points), { padding: [30, 30] });
+                else if (refBounds.length) map.fitBounds(L.latLngBounds(refBounds), { padding: [30, 30] });
                 else if (pin) map.setView(pin, 16);
+                else if (start.lat != null && start.lat !== "") map.setView([+start.lat, +start.lng], 16);
                 else map.setView([-13.1, 27.8], 6);
             }, 150);
         }).catch(function (err) {
@@ -229,5 +250,53 @@
         });
     }
 
-    FFMS.mapPicker = { pick: pick, view: view, measure: measure };
+    // ── The living map: every field coloured by what is happening on it ─────────
+    var STATUS = {
+        alert:   ["#d64541", "Serious pest or disease"],
+        thirsty: ["#2d8fd5", "Needs water today"],
+        growing: ["#3d9a62", "Growing"],
+        planned: ["#e0a030", "Planned"],
+        idle:    ["#9a8b7e", "Nothing planted"]
+    };
+    var livingMap = null;
+    function fmtDate(d) { return d ? new Date(d + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : ""; }
+
+    function popup(f) {
+        var c = f.crop, h = "<div class='lm-pop'><strong>" + esc(f.name) + "</strong><div class='lm-sub'>" + (f.drawn_ha ? f.drawn_ha.toFixed(2) + " ha drawn" : f.size_hectares + " ha") + (f.soil_type ? " · " + esc(f.soil_type) : "") + "</div>";
+        if (c) {
+            h += "<div class='lm-row'><b>" + esc(c.crop_name) + "</b>" + (c.variety ? " " + esc(c.variety) : "") + " · " + esc(c.status) + "</div>";
+            if (c.progress_pct != null) h += "<div class='lm-bar'><i style='width:" + c.progress_pct + "%'></i></div><div class='lm-sub'>" + c.progress_pct + "% of the season" + (c.days_to_harvest != null ? (c.days_to_harvest >= 0 ? ", harvest in " + c.days_to_harvest + " days" : ", harvest " + Math.abs(c.days_to_harvest) + " days overdue") : "") + "</div>";
+        } else h += "<div class='lm-row'>Nothing planted now</div>";
+        if (f.pests && f.pests.open) h += "<div class='lm-row lm-bad'>" + f.pests.open + " open report" + (f.pests.open === 1 ? "" : "s") + (f.pests.top ? ": " + esc(f.pests.top) : "") + (f.pests.worst ? " (" + esc(f.pests.worst) + ")" : "") + "</div>";
+        if (f.irrigation) h += "<div class='lm-row" + (f.status === "thirsty" ? " lm-water" : "") + "'>" + esc(f.irrigation.title) + "</div>";
+        if (f.last_activity) h += "<div class='lm-sub'>Last work: " + esc(f.last_activity.type) + " on " + fmtDate(f.last_activity.date) + "</div>";
+        if (f.next_reminder) h += "<div class='lm-sub'>Next: " + esc(f.next_reminder.title) + " (" + fmtDate(f.next_reminder.due_date) + ")</div>";
+        return h + "</div>";
+    }
+
+    function living(el, data) {
+        el.innerHTML = "<p class='state-loading'>Loading map…</p>";
+        return loadLeaflet().then(function () {
+            if (livingMap) { livingMap.remove(); livingMap = null; }
+            el.innerHTML = "";
+            var farm = data.farm || {};
+            livingMap = L.map(el, { zoomControl: true });
+            baseLayers(livingMap);
+            var bounds = [];
+            if (farm.boundary && farm.boundary.length >= 3) { L.polygon(farm.boundary, { color: "#c65a1e", weight: 2, dashArray: "6 5", fill: false }).addTo(livingMap); bounds = bounds.concat(farm.boundary); }
+            (data.fields || []).forEach(function (f) {
+                if (!f.boundary || f.boundary.length < 3) return;
+                var st = STATUS[f.status] || STATUS.idle;
+                var poly = L.polygon(f.boundary, { color: st[0], weight: f.status === "alert" || f.status === "thirsty" ? 3 : 2, fillColor: st[0], fillOpacity: 0.38, className: "lm-field lm-" + f.status }).addTo(livingMap);
+                poly.bindPopup(popup(f), { maxWidth: 280 });
+                poly.bindTooltip(esc(f.name) + (f.crop ? " · " + esc(f.crop.crop_name) : ""), { permanent: true, direction: "center", className: "lm-label" });
+                bounds = bounds.concat(f.boundary);
+            });
+            if (!bounds.length && farm.lat != null) { L.marker([farm.lat, farm.lng], { icon: pinIcon() }).addTo(livingMap); livingMap.setView([farm.lat, farm.lng], 15); }
+            else if (!bounds.length) livingMap.setView([-13.1, 27.8], 6);
+            setTimeout(function () { livingMap.invalidateSize(); if (bounds.length) livingMap.fitBounds(L.latLngBounds(bounds), { padding: [24, 24] }); }, 150);
+        }).catch(function (err) { el.innerHTML = "<p class='state-empty'>" + esc(err.message) + "</p>"; });
+    }
+
+    FFMS.mapPicker = { pick: pick, view: view, measure: measure, living: living, STATUS: STATUS };
 })();

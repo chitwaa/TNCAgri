@@ -47,7 +47,8 @@
 
     // ── Permissions (from the server's RBAC matrix) ───────────────────────────
 
-    function getPermissions() { return readJson("ffms_perms"); }
+    /** Permissions saved before the Autopilot existed lack its entries: treat them as missing so they are fetched again once. */
+    function getPermissions() { var p = readJson("ffms_perms"); return p && !p.autopilot ? null : p; }
     function getFarms()       { return readJson("ffms_farms") || []; }
 
     function setPermissions(perms, remember) {

@@ -334,8 +334,32 @@
     // ── Modal: add / edit ────────────────────────────────────────────────────
     var pendingPhoto = null;   // a photo from "Diagnose from photo" waiting to be linked to the report being written
 
+    // Chemicals and medicines in stock, for "product used from stock" (taken out once, when the report is saved)
+    var stockItems = {};
+    function loadStockItems() {
+        var row = document.getElementById("reportStockRow");
+        if (!p.can("inventory", "stock_movement")) { row.style.display = "none"; return; }
+        FFMS.api.get("/inventory").then(function (items) {
+            stockItems = {};
+            var sel = document.getElementById("reportItem");
+            sel.innerHTML = "<option value=''>None from stock</option>" + (items || []).filter(function (i) { return (i.category === "chemical" || i.category === "veterinary") && parseFloat(i.quantity) > 0; }).map(function (i) {
+                stockItems[i.id] = i;
+                return "<option value='" + i.id + "'>" + p.escHtml(i.item_name) + " (" + parseFloat(i.quantity).toLocaleString() + " " + p.escHtml(i.unit) + ")" + (i.farm_name ? " — " + p.escHtml(i.farm_name) : "") + "</option>";
+            }).join("");
+        }).catch(function () {});
+    }
+    document.getElementById("reportItem").addEventListener("change", function () {
+        var i = stockItems[this.value];
+        document.getElementById("reportQtyHint").textContent = i ? parseFloat(i.quantity).toLocaleString() + " " + i.unit + " in stock; it comes out when the report is saved." : "It comes out of inventory when the report is saved.";
+        if (i && !val("reportTreatmentDetails")) setVal("reportTreatmentDetails", i.item_name);
+        if (i && !val("reportTreatmentType")) setVal("reportTreatmentType", "chemical");
+    });
+
     function clearForm() {
         pendingPhoto = null;
+        setVal("reportItem", ""); setVal("reportQtyUsed", "");
+        document.getElementById("reportItem").disabled = false; document.getElementById("reportQtyUsed").disabled = false;
+        document.getElementById("reportQtyHint").textContent = "It comes out of inventory when the report is saved.";
         ["reportId", "reportFinanceTxn", "reportName", "reportControl", "reportFieldId", "reportAnimalId",
          "reportTreatmentType", "reportTreatmentDetails", "reportTreatmentDate", "reportCost", "reportOutcome", "reportFollowup"]
             .forEach(function (i) { setVal(i, ""); });
@@ -374,6 +398,12 @@
         setVal("reportTreatmentDetails", r.treatment_details || "");
         setVal("reportTreatmentDate", r.treatment_date || "");
         setVal("reportCost", parseFloat(r.treatment_cost) > 0 ? r.treatment_cost : "");
+        if (r.item_id) {
+            if (!stockItems[r.item_id]) document.getElementById("reportItem").insertAdjacentHTML("beforeend", "<option value='" + r.item_id + "'>" + p.escHtml(r.product_name || "Product") + "</option>");
+            setVal("reportItem", r.item_id); setVal("reportQtyUsed", r.quantity_used || "");
+            document.getElementById("reportItem").disabled = true; document.getElementById("reportQtyUsed").disabled = true;
+            document.getElementById("reportQtyHint").textContent = "Already taken out of stock. Correct it on the Inventory page if needed.";
+        }
         setVal("reportOutcome", r.outcome || "");
         setVal("reportFollowup", r.followup_date || "");
         document.getElementById("reportResolved").checked = !!parseInt(r.resolved);
@@ -403,6 +433,7 @@
     var btnDiag = document.getElementById("btnDiagnose");
     if (btnDiag) btnDiag.addEventListener("click", function () { FFMS.photoDiagnose.open(); });
     window.viewReportPhoto = function (reportId, photoId) { FFMS.photoDiagnose.view(photoId, reportId); };
+    window.refreshPestReports = function () { loadReports(); };
 
     document.getElementById("reportForm").addEventListener("submit", function (e) {
         e.preventDefault();
@@ -431,6 +462,8 @@
             field_id:          fieldId ? parseInt(fieldId, 10) : null,
             animal_id:         animalId ? parseInt(animalId, 10) : null
         };
+        var stockItem = val("reportItem");
+        if (stockItem && !document.getElementById("reportItem").disabled) { payload.item_id = parseInt(stockItem, 10); payload.quantity_used = parseFloat(val("reportQtyUsed")); }
         var photoToLink = !id ? pendingPhoto : null;
         var req = id ? FFMS.api.put("/pest-disease-reports/" + id, payload) : FFMS.api.post("/pest-disease-reports", payload);
         req.then(function (saved) {
@@ -583,6 +616,7 @@
     });
 
     loadFieldsDropdowns();
+    loadStockItems();
     loadAnimalsDropdown();
     loadKnowledge();
     loadReports();

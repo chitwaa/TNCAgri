@@ -49,6 +49,7 @@
 
               "<div id='pdStepBusy' style='display:none'><div class='pd-busy'><span class='pd-spin'></span><div><strong>Looking at your photo…</strong><div class='modal-hint'>This usually takes 5 to 10 seconds.</div></div></div></div>" +
               "<div id='pdStepResult' style='display:none'></div>" +
+              "<div id='pdStepPlan' style='display:none'></div>" +
             "</div>";
         document.body.appendChild(modal);
 
@@ -76,6 +77,7 @@
 
     function open() {
         build(); reset(); S.kind = "field";
+        modal.querySelector(".modal").classList.remove("modal-wide");
         copyOptions("reportFieldId", "pdField", "Which field?");
         copyOptions("reportAnimalId", "pdAnimal", "Which animal?");
         modal.querySelectorAll("[data-pd-kind]").forEach(function (x) { x.classList.toggle("is-active", x.getAttribute("data-pd-kind") === "field"); });
@@ -85,7 +87,7 @@
         back(); p.openModal("photoModal");
     }
 
-    function show(step) { ["Capture", "Busy", "Result"].forEach(function (s) { el("pdStep" + s).style.display = s === step ? "" : "none"; }); }
+    function show(step) { ["Capture", "Busy", "Result", "Plan"].forEach(function (s) { el("pdStep" + s).style.display = s === step ? "" : "none"; }); }
     function back() {
         S.file = null; S.photo = null; S.result = null;
         el("pdEmpty").style.display = ""; el("pdPreview").style.display = "none"; el("pdNoteRow").style.display = "none";
@@ -187,7 +189,7 @@
         html += "<p class='pd-disclaimer'>An AI suggestion from a photo, not a lab result. Similar problems (nutrient shortage, herbicide or sun damage) can look the same. Compare with the plant before you decide.</p>";
         html += "<div class='modal-actions'><button type='button' class='btn-secondary' id='pdAgain'>Retake photo</button>" +
             "<button type='button' class='btn-secondary' id='pdManual'>Record by hand</button>" +
-            (S.ai && r.candidates.length ? "<button type='button' class='btn-primary' id='pdUse'>Create report from this</button>" : "") + "</div>";
+            (S.ai && r.candidates.length ? "<button type='button' class='btn-secondary' id='pdUse'>Just the report</button><button type='button' class='btn-primary' id='pdPlan'>" + ico("spark", 16) + " Make a full plan</button>" : "") + "</div>";
         box.innerHTML = html; show("Result");
         if (el("pdSev")) el("pdSev").value = r.severity || "medium";
         box.querySelectorAll("input[name=pdCand]").forEach(function (rd) {
@@ -196,6 +198,31 @@
         el("pdAgain").addEventListener("click", back);
         el("pdManual").addEventListener("click", function () { hand(null); });
         if (el("pdUse")) el("pdUse").addEventListener("click", function () { hand(r.candidates[S.chosen]); });
+        if (el("pdPlan")) el("pdPlan").addEventListener("click", function () { plan(r.candidates[S.chosen]); });
+    }
+
+    // ── From the diagnosis to a full plan (services/ActionPlans.php) ──────────
+    // Record it, issue the product from stock, buy what is short, book the spraying day, assign someone: prepared as one
+    // plan the person can adjust and confirm in one go. Nothing is saved before they confirm.
+    function plan(c) {
+        var sev = (el("pdSev") && el("pdSev").value) || (S.result && S.result.severity) || "medium";
+        var box = el("pdStepPlan");
+        modal.querySelector(".modal").classList.add("modal-wide");
+        box.innerHTML = "<div class='pd-busy'><span class='pd-spin'></span><div><strong>Working out the plan…</strong><div class='modal-hint'>Checking your stock, the knowledge base, the forecast and your team.</div></div></div>";
+        show("Plan");
+        api.post("/vision/plan", { photo_id: S.photoId, kb_id: c.kb_id, severity: sev }).then(function (d) {
+            box.innerHTML = "<div class='pd-result-head'><img src='" + esc(S.photo.dataUrl) + "' alt='Your photo'><div><div class='pd-verdict'>Plan for <strong>" + esc(d.problem) + "</strong></div>" +
+                "<p class='pd-obs'>" + esc(d.summary) + " Adjust the quantity and choose who does it, then confirm.</p></div></div>" +
+                "<div id='pdPlanBody'>" + FFMS.prepared.render([{ plan_id: d.plan_id, is_plan: true, source: "photo", farm_name: null, created_at: null, cards: d.cards }]) + "</div>" +
+                "<p class='pd-disclaimer'>Doses are never invented: a quantity is only suggested when this farm has used the product on a similar area before. Always follow the product label.</p>" +
+                "<div class='modal-actions'><button type='button' class='btn-secondary' id='pdPlanBack'>Back</button><button type='button' class='btn-secondary' data-close='photoModal'>Close</button></div>";
+            el("pdPlanBack").addEventListener("click", function () { show("Result"); });
+            box.querySelector("[data-close]").addEventListener("click", function () { p.closeModal("photoModal"); });
+            FFMS.prepared.mount(el("pdPlanBody"), { onChange: function () { if (typeof window.refreshPestReports === "function") window.refreshPestReports(); } });
+        }).catch(function (err) {
+            box.innerHTML = "<div class='pd-note'>" + esc(err.message || "The plan could not be prepared.") + "</div><div class='modal-actions'><button type='button' class='btn-secondary' id='pdPlanBack'>Back</button></div>";
+            el("pdPlanBack").addEventListener("click", function () { show("Result"); });
+        });
     }
 
     function confClass(c) { return c === "high" ? "badge-green" : (c === "medium" ? "badge-yellow" : "badge-grey"); }

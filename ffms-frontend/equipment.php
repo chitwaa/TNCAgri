@@ -55,8 +55,14 @@
                     </select>
                 </div>
             </div>
-            <div class="form-group"><label>Purchase Date</label>
-                <input type="date" id="eqPurchaseDate">
+            <div class="form-row-2">
+                <div class="form-group"><label>Purchase Date</label>
+                    <input type="date" id="eqPurchaseDate">
+                </div>
+                <div class="form-group"><label>Service every (hours run)</label>
+                    <input type="number" id="eqInterval" min="1" step="1" placeholder="e.g. 250">
+                    <small class="field-hint">From the manual. The Autopilot reminds you at 90% and when it is due.</small>
+                </div>
             </div>
             <div class="modal-actions">
                 <button type="button" class="btn-secondary" data-close="eqModal">Cancel</button>

@@ -155,6 +155,16 @@
             badge.textContent = count > 99 ? "99+" : count;
             badge.style.display = count > 0 ? "inline-block" : "none";
         }
+        // The Autopilot normally runs from the scheduler. When it has fallen behind, this page asks it to catch up in
+        // a separate request (at most once every 15 minutes from this browser), so nobody waits for it.
+        if (result && result.autopilot_due) {
+            var last = 0;
+            try { last = parseInt(sessionStorage.getItem("ffms_ap_tick") || "0", 10) || 0; } catch (e) {}
+            if (Date.now() - last > 15 * 60 * 1000) {
+                try { sessionStorage.setItem("ffms_ap_tick", String(Date.now())); } catch (e) {}
+                api.post("/autopilot/tick", {}).catch(function () {});
+            }
+        }
     }).catch(function () {});
 
     // ── Date label ────────────────────────────────────────────────────────────
