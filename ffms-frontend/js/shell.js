@@ -331,7 +331,93 @@
         });
     }
     plusIcons(doc.body);
-    new MutationObserver(function (muts) { muts.forEach(function (m) { each(m.addedNodes, plusIcons); }); }).observe(doc.body, { childList: true, subtree: true });
+
+    // Tables read as cards on a phone: each cell is labelled with its column heading (css/ui.css, section 21), so every
+    // table in the system works on a small screen without any page having to know about it.
+    function labelTable(table) {
+        var heads = table.tHead ? Array.prototype.map.call(table.tHead.rows[0] ? table.tHead.rows[0].cells : [], function (th) { return th.textContent.trim(); }) : [];
+        if (!heads.length) return;
+        table.classList.add("rt");
+        each(table.tBodies, function (tb) {
+            each(tb.rows, function (tr) {
+                var col = 0;
+                each(tr.cells, function (td) {
+                    if (!td.hasAttribute("data-label") && heads[col] !== undefined) td.setAttribute("data-label", heads[col]);
+                    if (col > 0 && td.textContent.trim().length > 30 && !td.classList.contains("actions")) td.classList.add("rt-long");
+                    col += td.colSpan || 1;
+                });
+            });
+        });
+    }
+    function labelTables(node) {
+        if (node.nodeType !== 1) return;
+        if (node.matches("table.data-table")) labelTable(node);
+        else if (node.closest && node.closest("table.data-table")) labelTable(node.closest("table.data-table"));
+        each(node.querySelectorAll ? node.querySelectorAll("table.data-table") : [], labelTable);
+    }
+    labelTables(doc.body);
+    new MutationObserver(function (muts) { muts.forEach(function (m) { each(m.addedNodes, function (n) { plusIcons(n); labelTables(n); }); }); }).observe(doc.body, { childList: true, subtree: true });
+
+    // ── Phones: the bar becomes five tabs (Dashboard, Sprout, Autopilot, Alerts, Menu). Menu opens a full-screen sheet
+    // with every page the role may open (read from the same menus the desktop bar uses), the farm, search, theme and sign-out.
+    (function () {
+        var btn = $("dockMenuBtn"), sheet = $("mobileNav");
+        if (!btn || !sheet) return;
+        function txt(el) { return el ? el.textContent.trim() : ""; }
+        function link(a) {
+            var icon = a.querySelector(".nav-icon");
+            return "<a class='mnav-link" + (a.classList.contains("is-active") ? " is-active" : "") + "' href='" + esc(a.getAttribute("href")) + "'>" +
+                (icon ? icon.outerHTML : "") + "<span>" + esc(txt(a.querySelector(".nav-label")) || txt(a)) + "</span></a>";
+        }
+        function group(title, links) {
+            return links.length ? "<section class='mnav-group'><h3>" + esc(title) + "</h3><div class='mnav-grid'>" + links.map(link).join("") + "</div></section>" : "";
+        }
+        function build() {
+            var html = "<div class='mnav-head'><span class='avatar'>" + esc(txt($("userAvatar")) || "?") + "</span><div class='mnav-who'><strong>" + esc(txt($("topbarUserName"))) +
+                "</strong><small>" + esc(txt($("topbarUserRole"))) + "</small></div><button type='button' class='mnav-close' data-mnav-close aria-label='Close menu'>&times;</button></div>";
+            var fsel = $("farmSelect"), tools = "";
+            if (fsel && fsel.options.length > 1) {
+                tools += "<label class='mnav-tool mnav-farm'><i class='fa-solid fa-location-dot' aria-hidden='true'></i><select data-mnav-farm aria-label='Farm'>" +
+                    Array.prototype.map.call(fsel.options, function (o, i) { return "<option value='" + esc(o.value) + "'" + (i === fsel.selectedIndex ? " selected" : "") + ">" + esc(o.text) + "</option>"; }).join("") + "</select></label>";
+            }
+            var dark = root.getAttribute("data-theme") === "dark";
+            tools += "<button type='button' class='mnav-tool' data-mnav='search'><i class='fa-solid fa-magnifying-glass' aria-hidden='true'></i>Search</button>" +
+                     "<button type='button' class='mnav-tool' data-mnav='theme'><i class='fa-solid fa-" + (dark ? "sun" : "moon") + "' aria-hidden='true'></i>" + (dark ? "Light theme" : "Dark theme") + "</button>";
+            html += "<div class='mnav-tools'>" + tools + "</div>";
+            html += group("Main", Array.prototype.slice.call(doc.querySelectorAll(".dock-pages .dock-item.is-allowed")));
+            each(doc.querySelectorAll(".fly:not(.farm-list)"), function (fly) {
+                html += group(txt(fly.querySelector(".fly-title")), Array.prototype.slice.call(fly.querySelectorAll(".fly-item.is-allowed")));
+            });
+            html += "<button type='button' class='mnav-tool mnav-logout' data-mnav='logout'><i class='fa-solid fa-arrow-right-from-bracket' aria-hidden='true'></i>Log out</button>";
+            sheet.innerHTML = html;
+        }
+        function setOpen(open) {
+            if (open) { closePanels(); build(); }
+            sheet.hidden = !open;
+            btn.setAttribute("aria-expanded", open ? "true" : "false");
+            btn.classList.toggle("is-active", open);
+            doc.body.classList.toggle("mnav-open", open);
+            if (open) { var c = sheet.querySelector("[data-mnav-close]"); if (c) c.focus(); }
+        }
+        btn.addEventListener("click", function (e) { e.stopPropagation(); setOpen(sheet.hidden); });
+        sheet.addEventListener("click", function (e) {
+            if (e.target.closest("[data-mnav-close]")) { setOpen(false); return; }
+            var t = e.target.closest("[data-mnav]");
+            if (!t) return;
+            var what = t.getAttribute("data-mnav");
+            if (what === "search") { setOpen(false); var f = doc.querySelector(".dock-find"); if (f) f.click(); }
+            else if (what === "theme") { var th = doc.querySelector(".dock-theme"); if (th) th.click(); build(); }
+            else if (what === "logout") { var lo = $("logoutLink"); if (lo) lo.click(); }
+        });
+        sheet.addEventListener("change", function (e) {
+            if (!e.target.matches("[data-mnav-farm]")) return;
+            var fsel = $("farmSelect");
+            fsel.value = e.target.value;
+            fsel.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        doc.addEventListener("keydown", function (e) { if (e.key === "Escape" && !sheet.hidden) setOpen(false); });
+        window.addEventListener("resize", function () { if (!sheet.hidden && window.innerWidth > 1024) setOpen(false); });
+    })();
 
     // Toasts can be dismissed with a click
     doc.addEventListener("click", function (e) {

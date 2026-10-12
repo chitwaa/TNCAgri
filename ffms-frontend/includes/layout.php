@@ -226,7 +226,14 @@ function layoutHead(string $title, array $extraCss = [], string $bodyClass = '')
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#fbf3e8" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#1e1510" media="(prefers-color-scheme: dark)">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="TNC Agri">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="images/logo.svg">
     <title>' . htmlspecialchars($title) . ' | TNC Agri</title>
     <link rel="icon" type="image/svg+xml" href="images/logo.svg">
     <script>(function(){try{var t=localStorage.getItem("ffms_theme");if(t!=="light"&&t!=="dark")t=window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
@@ -331,11 +338,13 @@ function layoutSidebar(string $activeHref = ''): void {
     <nav class="dock-pages" id="dockPages" aria-label="Pages">' . $direct . $buttons . '</nav>
     <div class="dock-tray">
         <button type="button" class="dock-btn dock-find" data-cmdk-open title="Search (Ctrl K)" aria-label="Search and jump to a page">' . ffmsFa('search') . '</button>
-        <a href="notifications.php" class="dock-btn notification-btn" data-can="notifications:view" title="Alerts" aria-label="Alerts">' . ffmsFa('bell') . '<span class="notif-badge" id="notifBadge" style="display:none;">0</span></a>
+        <a href="notifications.php" class="dock-btn notification-btn' . (($GLOBALS['ffms_active'] ?? '') === 'notifications.php' ? ' is-active' : '') . '" data-can="notifications:view" title="Alerts" aria-label="Alerts">' . ffmsFa('bell') . '<span class="dock-cap">Alerts</span><span class="notif-badge" id="notifBadge" style="display:none;">0</span></a>
         <button type="button" class="dock-btn dock-theme" data-theme-toggle title="Switch to dark theme" aria-label="Switch to dark theme">' . ffmsFa('moon') . '</button>
         <button type="button" class="dock-btn dock-user" id="userBtn" aria-expanded="false" aria-controls="userPop" title="Your account" aria-label="Your account"><span class="avatar" id="userAvatar">?</span></button>
+        <button type="button" class="dock-btn dock-menu" id="dockMenuBtn" aria-expanded="false" aria-controls="mobileNav" aria-label="All pages and settings">' . ffmsFa('menu') . '<span class="dock-cap">Menu</span></button>
     </div>
 </footer>
+<div class="mnav" id="mobileNav" role="dialog" aria-modal="true" aria-label="Menu" hidden></div>
 ';
     // Tell page-common.js which permission this page needs
     echo '<script>document.body.setAttribute("data-page-resource", ' . json_encode($pageResource) . ');</script>' . "\n";

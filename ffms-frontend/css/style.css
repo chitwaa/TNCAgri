@@ -228,6 +228,10 @@ body.login-page input {
         padding: 24px 18px;
     }
 
+    /* 16px text in fields stops iPhones zooming the page whenever a field is tapped */
+    .login-card input, .login-card select, .login-card textarea { font-size: 16px; }
+    .field-error:empty { min-height: 0; }
+
     .form-row {
         flex-direction: column;
         align-items: flex-start;
