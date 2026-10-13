@@ -174,6 +174,10 @@ class RBAC {
             'prepared_actions' => ['list' => self::ANY, 'decide' => self::ANY],
             // The living farm map: anyone with access to the farm
             'farm_map'         => ['view' => self::ANY],
+            // Dropdown lists people add to by choosing "Other": everyone reads them (every form needs them) ...
+            'dropdown_options' => ['list' => self::ANY],
+            // ... and only an administrator tidies them up (Dropdown lists page: fix a spelling, remove an unused option)
+            'option_lists'     => ['view' => self::X, 'update' => self::X, 'delete' => self::X],
             'reports'       => ['generate' => ['admin', 'farm_owner', 'manager', 'agronomist', 'accountant']],
         ];
     }

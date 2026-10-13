@@ -72,7 +72,7 @@ class IrrigationController extends BaseController {
 
         $fieldId = (int)$body['field_id'];
         $this->guard($user, 'field', $fieldId);
-        $type = in_array($body['type'], ['drip', 'sprinkler', 'flood', 'other']) ? $body['type'] : 'drip';
+        $type = $this->listValue($user, 'irrigation_type', $body, 'type', 'drip');
         $waterSource = !empty($body['water_source']) ? trim($body['water_source']) : 'Borehole';
         $status = in_array($body['status'] ?? '', ['active', 'inactive', 'maintenance']) ? $body['status'] : 'active';
 
@@ -164,6 +164,7 @@ class IrrigationController extends BaseController {
             $this->sendError('NOT_FOUND', 'Irrigation system not found.', 404);
         }
 
+        if (array_key_exists('type', $body) || array_key_exists('type_other', $body)) $body['type'] = $this->listValue($user, 'irrigation_type', $body, 'type', 'drip');
         $fields = [];
         $params = [];
         foreach (['field_id', 'type', 'water_source', 'status'] as $field) {

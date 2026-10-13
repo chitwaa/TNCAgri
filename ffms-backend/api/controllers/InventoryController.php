@@ -106,7 +106,7 @@ class InventoryController extends BaseController {
         $farmId = (int)$body['farm_id'];
         $this->guardFarm($user, $farmId);
         $name = trim($body['item_name']);
-        $category = $body['category'];
+        $category = $this->listValue($user, 'inventory_category', $body, 'category', 'other');
         $qty = isset($body['quantity']) ? (float)$body['quantity'] : 0.0;
         $unit = trim($body['unit']);
         $reorder = isset($body['reorder_level']) ? (float)$body['reorder_level'] : 0.0;
@@ -141,7 +141,8 @@ class InventoryController extends BaseController {
         $farmId = $body['farm_id'] ?? $existing['farm_id'];
         if ((int)$farmId !== (int)$existing['farm_id']) { $this->guardFarm($user, (int)$farmId); }
         $name = $body['item_name'] ?? $existing['item_name'];
-        $category = $body['category'] ?? $existing['category'];
+        $category = array_key_exists('category', $body) || array_key_exists('category_other', $body)
+            ? $this->listValue($user, 'inventory_category', $body, 'category', $existing['category']) : $existing['category'];
         $qty = isset($body['quantity']) ? (float)$body['quantity'] : $existing['quantity'];
         $unit = $body['unit'] ?? $existing['unit'];
         $reorder = isset($body['reorder_level']) ? (float)$body['reorder_level'] : $existing['reorder_level'];

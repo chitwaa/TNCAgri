@@ -68,6 +68,26 @@ Set a farm's position on a map (Farms → Add/Edit → "Set on map"): search a p
 - **Tamper-evident audit trail**: each entry carries the hash of the one before it; Audit Log → Verify integrity shows whether any entry was changed or removed.
 - Upgrade an existing database with `php database/migrate_v14.php` (MariaDB or MySQL 8). Tests: `php tests/living_system_test.php` (44 checks).
 
+## Dropdown lists that grow
+Every dropdown with an **Other** choice (15 of them: crop activity, why a crop failed, cost type, stock category, irrigation type, scouting finding and action, market type, livestock product, treatment route, cause of death, payment method, reminder kind, land use, post-harvest handling) is filled from the `dropdown_options` table, not from options written into the page. Choosing **Other** shows a box for a new name; once the record saves, the name is on that list for everyone. A name already on the list is reused instead of added again, whatever its letter case, spacing or punctuation ("Rain gun", "rain-gun", "RAIN GUN"), and typing a built-in name ("Drip") picks the built-in option. A record that fails to save adds nothing.
+- Backend: `api/services/OptionLists.php` (the lists, duplicate check, validation) used by every controller that stores one of these values; `GET /options` for the screens.
+- Screens: `js/option-lists.js`; a form field declares `list: "irrigation_type"` instead of fixed options.
+- **Dropdown Lists** (administrators): correct the spelling of an option someone added, or remove one that no record uses.
+- Upgrade a database with `php database/migrate_v15.php` (MariaDB or MySQL 8; turns those ENUM columns into text and seeds the built-in options). Tests: `php tests/dropdown_options_test.php` (29 checks).
+
+## A status decides which details apply
+Forms follow the record's logic instead of showing every field. Changing the deciding dropdown updates the form at once, and the API enforces the same rules, so a request that skips the form cannot store a contradiction: a detail that does not apply is refused when sent, and cleared when it is only left over from an earlier status.
+
+| Crop status | Shown and required | Not allowed |
+|---|---|---|
+| Planned | planned planting date (optional, may be in the future) | harvest date, yield, failure details, harvest records |
+| Growing | planting date (not in the future) | harvest date, a typed-in yield (picks recorded under Harvest show as "picked so far"), failure details |
+| Harvested | planting date, harvest date, yield (the total of the harvest records when there are any) | failure details |
+| Failed | planting date, the date it failed, why (a list that grows with Other) | harvest date, yield, harvest records, a harvest plan |
+
+A harvest cannot be recorded for a Planned or Failed crop, before the crop was planted, or in the future. The same mechanism (`depends` in `ExtraController`, `showIf` in `js/sections.js`) covers: cause of death only for a death and birth details only for a birth; transplant details only for a transplanted nursery batch (number planted out required); buyer only for buyer and contract-farming agreements, supplier only for supplier agreements; what is sown only for land that is not fallow or for livestock; a follow-up date only for an animal that did not die or get culled; a cost type only for spending.
+- Upgrade a database with `php database/migrate_v16.php` (after v15). Tests: `php tests/status_rules_test.php` (36 checks, each sent straight to the API).
+
 ## Farm Advisor
 Explainable, rules-based advice (irrigation, weather alerts, spray windows, disease risk, stock run-out, harvest & storage) driven by your records and a free weather forecast (Open-Meteo, no API key). See **`FFMS_Advisor.md`**. Verify it with `php tests/advisor_eval.php` (46 scenarios, no database or network needed).
 

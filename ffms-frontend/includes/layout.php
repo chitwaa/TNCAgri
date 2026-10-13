@@ -79,6 +79,7 @@ function ffmsNav(): array {
             ['reports.php',       'Reports',            'reports',              'chart'],
             ['users.php',         'User Management',    'users',                'shield'],
             ['audit.php',         'Audit Log',          'audit_logs',           'file'],
+            ['lists.php',         'Dropdown Lists',     'option_lists',         'list'],
         ],
     ];
 }
@@ -108,6 +109,7 @@ function ffmsPageDescriptions(): array {
         'reports.php'       => 'Generate and export reports.',
         'users.php'         => 'Accounts, approvals, roles and farm access.',
         'audit.php'         => 'Who did what, and when.',
+        'lists.php'         => 'Options people added to dropdowns by choosing Other: fix a spelling, or remove one nobody uses.',
         'planning.php'      => 'What is due and when, the harvest schedule, and how yields and revenue compare with what you expected.',
         'agronomy.php'      => 'Field scouting, what to plant where, seeds and the nursery, soil tests and crop growth.',
         'health.php'        => 'Treatments and withdrawal periods, births and deaths, and what the losses tell you.',
@@ -135,6 +137,7 @@ function ffmsLogo(int $size = 36): string {
 function ffmsIcon(string $key): string {
     $paths = [
         'dashboard' => '<rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/>',
+        'list'      => '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>',
         'bulb'      => '<path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2V17h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z"/>',
         'bell'      => '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
         'map'       => '<path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4-7 4z"/><path d="M8 2v16M16 6v16"/>',
@@ -383,6 +386,7 @@ function layoutFooter(array $scripts = []): void {
 <script src="' . ffmsAsset('js/api.js') . '"></script>
 <script src="' . ffmsAsset('js/icons.js') . '"></script>
 <script src="' . ffmsAsset('js/page-common.js') . '"></script>
+<script src="' . ffmsAsset('js/option-lists.js') . '"></script>
 <script src="' . ffmsAsset('js/scroll-stability.js') . '"></script>
 <script src="' . ffmsAsset('js/searchable-select.js') . '"></script>
 <script src="' . ffmsAsset('js/shell.js') . '"></script>

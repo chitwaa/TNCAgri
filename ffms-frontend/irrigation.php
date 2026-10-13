@@ -44,10 +44,7 @@
             <div class="form-row-2">
                 <div class="form-group"><label>Field *</label><select id="systemFieldId" required data-searchable data-search-placeholder="Search fields by name, farm or soil…"><option value="">Select field…</option></select></div>
                 <div class="form-group"><label>Type *</label>
-                    <select id="systemType" required>
-                        <option value="drip">Drip</option><option value="sprinkler">Sprinkler</option>
-                        <option value="flood">Flood</option><option value="other">Other</option>
-                    </select>
+                    <select id="systemType" required></select>
                 </div>
             </div>
             <div class="form-row-2">

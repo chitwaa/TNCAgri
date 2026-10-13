@@ -67,7 +67,7 @@
                         fields: [
                             { name: "amount", label: "Amount received", type: "number", required: true, min: 0, default: r.balance },
                             { name: "paid_date", label: "Date received", type: "date", required: true, default: S.today },
-                            { name: "method", label: "Method", type: "select", options: [["cash", "Cash"], ["mobile_money", "Mobile money"], ["bank", "Bank transfer"], ["cheque", "Cheque"], ["other", "Other"]], default: "cash" },
+                            { name: "method", label: "Method", type: "select", list: "payment_method", default: "cash" },
                             { name: "reference", label: "Reference", type: "text", placeholder: "Receipt or transaction number" }
                         ],
                         submitLabel: "Record payment",
@@ -91,7 +91,7 @@
             { label: "Date", render: function (r) { return f.date(r.paid_date); } },
             { label: "Invoice", render: function (r) { return "<strong>" + p.escHtml(r.invoice_number) + "</strong>"; } },
             { label: "Amount", align: "right", render: function (r) { return f.money(r.amount); } },
-            { label: "Method", render: function (r) { return f.badge(r.method); } },
+            { label: "Method", render: function (r) { return f.badge(f.opt("payment_method", r.method)); } },
             { label: "Reference", render: function (r) { return f.txt(r.reference); } }
         ]
     };

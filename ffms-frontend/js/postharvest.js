@@ -11,12 +11,12 @@
     var handling = {
         id: "handling", title: "Handling & packaging", resource: "postharvest_records", endpoint: "/postharvest-records", newLabel: "Add record",
         searchPlaceholder: "Search crop or packaging…", empty: "No post-harvest records yet.", emptyHelp: "Note how each harvest was cleaned, sorted and packed.",
-        filters: [{ name: "handling", all: "All handling", options: [["cleaning", "Cleaning"], ["sorting", "Sorting"], ["washing", "Washing"], ["drying", "Drying"], ["curing", "Curing"], ["cooling", "Cooling"], ["other", "Other"]] }],
+        filters: [{ name: "handling", all: "All handling", list: "postharvest_handling" }],
         summary: function (rows) { return [{ label: "Records", value: rows.length }, { label: "Packed", value: f.num(sum(rows, "packed_kg"), 0) + " <small style='font-size:.75rem;color:var(--muted)'>kg</small>" }]; },
         columns: [
             { label: "Date", render: function (r) { return f.date(r.record_date); } },
             { label: "Harvest", render: function (r) { return f.sub(r.crop_name, "Harvested " + f.date(r.harvest_date)); } },
-            { label: "Handling", render: function (r) { return f.badge(f.title(r.handling)); } },
+            { label: "Handling", render: function (r) { return f.badge(f.opt("postharvest_handling", r.handling)); } },
             { label: "Packaging", render: function (r) { return r.packaging ? f.sub(r.packaging, r.units ? r.units + " units" + (r.unit_weight_kg ? " × " + f.num(r.unit_weight_kg, 1) + " kg" : "") : "") : "<span class='cell-sub'>—</span>"; } },
             { label: "Packed", align: "right", render: function (r) { return Number(r.packed_kg) > 0 ? f.num(r.packed_kg, 0) + " kg" : "—"; } },
             { label: "Notes", render: function (r) { return f.txt(r.notes); } }
@@ -24,7 +24,7 @@
         fields: [
             { name: "harvest_id", label: "Harvest", type: "select", source: src.harvests, required: true, createOnly: true, wide: true },
             { name: "record_date", label: "Date", type: "date", required: true, default: S.today },
-            { name: "handling", label: "Handling", type: "select", options: [["cleaning", "Cleaning"], ["sorting", "Sorting / grading"], ["washing", "Washing"], ["drying", "Drying"], ["curing", "Curing"], ["cooling", "Cooling"], ["other", "Other"]], default: "sorting", required: true },
+            { name: "handling", label: "Handling", type: "select", list: "postharvest_handling", default: "sorting", required: true },
             { name: "packaging", label: "Packaging", type: "text", placeholder: "e.g. 25 kg sack, 5 kg crate" },
             { name: "units", label: "Number of units", type: "number", step: "1", min: 0 },
             { name: "unit_weight_kg", label: "Weight per unit (kg)", type: "number", min: 0 },
@@ -105,13 +105,13 @@
         searchPlaceholder: "Search…", search: false,
         hint: "What the stock on hand is worth, at the unit cost you set for each item.",
         empty: "No inventory items yet.",
-        filters: [{ name: "category", all: "All categories", options: [["seed", "Seed"], ["fertilizer", "Fertiliser"], ["chemical", "Chemicals"], ["feed", "Feed"], ["veterinary", "Veterinary"], ["fuel", "Fuel"], ["tool", "Tools"], ["other", "Other"]] }],
+        filters: [{ name: "category", all: "All categories", list: "inventory_category" }],
         summary: function (rows) {
             var missing = rows.filter(function (r) { return Number(r.cost_missing) === 1; }).length;
             return [{ label: "Stock worth", value: f.money(sum(rows, "value")), tone: "good" }, { label: "Items", value: rows.length }, { label: "Without a cost", value: missing, tone: missing ? "warn" : "good" }];
         },
         columns: [
-            { label: "Item", render: function (r) { return f.sub(r.item_name, f.title(r.category)); } },
+            { label: "Item", render: function (r) { return f.sub(r.item_name, f.opt("inventory_category", r.category)); } },
             { label: "On hand", render: function (r) { return f.num(r.quantity, 2) + " " + p.escHtml(r.unit); } },
             { label: "Unit cost", align: "right", render: function (r) { return Number(r.cost_missing) === 1 ? "<span class='badge badge-yellow'>Not set</span>" : f.money(r.unit_cost); } },
             { label: "Value", align: "right", render: function (r) { return "<strong>" + f.money(r.value) + "</strong>"; } },

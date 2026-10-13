@@ -9,6 +9,7 @@ require_once __DIR__ . '/../jwt.php';
 require_once __DIR__ . '/../middleware.php';
 require_once __DIR__ . '/../scope.php';
 require_once __DIR__ . '/../services/MessageService.php';
+require_once __DIR__ . '/../services/OptionLists.php';
 
 /** Thrown instead of answering over HTTP when a controller is run "internally" (by the AI assistant). It is an Error, not an Exception, so a controller's own catch (Exception) around its transaction cannot swallow it and try to roll back a commit that already happened. */
 class InternalResult extends Error {
@@ -84,6 +85,7 @@ class BaseController {
      * Send standard success envelope.
      */
     protected function sendSuccess($data = null, int $httpCode = 200): void {
+        OptionLists::flush($this->db);   // the record saved, so the dropdown options it introduced are kept
         if ($this->internal) throw new InternalResult($data, $httpCode);
         http_response_code($httpCode);
         header('Content-Type: application/json');
@@ -98,6 +100,7 @@ class BaseController {
      * Send standard error envelope.
      */
     protected function sendError(string $code, string $message, int $httpCode = 400, $details = null): void {
+        OptionLists::discard();          // nothing was saved, so nothing is added to a dropdown either
         if ($this->internal) throw new InternalResult(null, $httpCode, $code, $message);
         http_response_code($httpCode);
         header('Content-Type: application/json');
@@ -128,6 +131,23 @@ class BaseController {
         if (!empty($missing)) {
             $this->sendError('VALIDATION_ERROR', 'Missing required fields: ' . implode(', ', $missing), 400, ['missing' => $missing]);
         }
+    }
+
+    /**
+     * The value to store for a dropdown that people can add to (see OptionLists): the option chosen in $field, or, when
+     * that is "other", the name typed in "{$field}_other", added to the list once the record is saved.
+     * Returns $fallback when nothing was chosen; answers 400 with a plain message when the value is not on the list.
+     */
+    protected function listValue(array $user, string $list, array $body, string $field, ?string $fallback = null): ?string {
+        $value = $body[$field] ?? null;
+        $typed = $body[$field . '_other'] ?? null;
+        if (trim((string)$value) === '' && trim((string)$typed) === '') return $fallback;
+        try {
+            return OptionLists::resolve($this->db, $list, $value, $typed, isset($user['id']) ? (int)$user['id'] : null);
+        } catch (InvalidArgumentException $e) {
+            $this->sendError('VALIDATION_ERROR', $e->getMessage(), 400, ['field' => $field]);
+        }
+        return $fallback;
     }
 
     // ── Data scope (farm-level isolation) ────────────────────────────────────

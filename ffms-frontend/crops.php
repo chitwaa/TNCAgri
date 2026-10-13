@@ -57,23 +57,35 @@
             </div>
             <div class="form-row-2">
                 <div class="form-group"><label>Variety</label><input type="text" id="cropVariety"></div>
-                <div class="form-group"><label>Status</label>
-                    <select id="cropStatusSel">
+                <div class="form-group"><label for="cropStatusSel">Status *</label>
+                    <select id="cropStatusSel" required>
                         <option value="planned">Planned</option>
                         <option value="growing">Growing</option>
                         <option value="harvested">Harvested</option>
                         <option value="failed">Failed</option>
                     </select>
+                    <small class="field-hint" id="cropStatusHint"></small>
                 </div>
             </div>
             <div class="form-row-2">
-                <div class="form-group"><label>Planting Date</label><input type="date" id="cropPlantDate"></div>
-                <div class="form-group"><label>Expected Harvest Date</label><input type="date" id="cropExpHarvest"></div>
+                <div class="form-group"><label for="cropPlantDate" id="cropPlantLabel">Planting date</label><input type="date" id="cropPlantDate"></div>
+                <div class="form-group"><label for="cropExpHarvest">Expected harvest date</label><input type="date" id="cropExpHarvest"></div>
             </div>
             <div class="form-row-2">
-                <div class="form-group"><label>Planting Density</label><input type="text" id="cropDensity" placeholder="e.g. 25000 plants/ha"></div>
-                <div class="form-group"><label>Area planted (ha)</label><input type="number" step="0.01" min="0" id="cropArea" placeholder="Blank = whole field"><small class="field-hint">Used for yield per hectare and expected harvest.</small></div>
-                <div class="form-group"><label>Yield (kg) — on harvest</label><input type="number" step="0.01" id="cropYield"></div>
+                <div class="form-group"><label for="cropDensity">Planting density</label><input type="text" id="cropDensity" placeholder="e.g. 25000 plants/ha"></div>
+                <div class="form-group"><label for="cropArea">Area planted (ha)</label><input type="number" step="0.01" min="0" id="cropArea" placeholder="Blank = whole field"><small class="field-hint">Used for yield per hectare and expected harvest.</small></div>
+            </div>
+            <!-- Only the details that fit the status are shown (and the server accepts only those): js/crops.js applyStatus -->
+            <div class="status-block" data-status="growing" id="cropPickedBlock">
+                <p class="modal-hint" id="cropPickedNote"></p>
+            </div>
+            <div class="form-row-2 status-block" data-status="harvested">
+                <div class="form-group"><label for="cropHarvestDate">Harvest date *</label><input type="date" id="cropHarvestDate"></div>
+                <div class="form-group"><label for="cropYield">Yield (kg) *</label><input type="number" step="0.01" min="0" id="cropYield"><small class="field-hint" id="cropYieldHint"></small></div>
+            </div>
+            <div class="form-row-2 status-block" data-status="failed">
+                <div class="form-group"><label for="cropFailedDate">Date it failed *</label><input type="date" id="cropFailedDate"></div>
+                <div class="form-group"><label for="cropFailReason">Why it failed *</label><select id="cropFailReason"></select></div>
             </div>
             <div class="modal-actions">
                 <button type="button" class="btn-secondary" data-close="cropModal">Cancel</button>
@@ -92,12 +104,7 @@
             <h4 class="form-section" style="margin-top:6px;">Record an activity</h4>
             <div class="form-row-2">
                 <div class="form-group"><label>Type *</label>
-                    <select id="actType" required>
-                        <option value="fertilizer">Fertilizer / manure</option>
-                        <option value="spray">Spraying (crop protection)</option>
-                        <option value="weeding">Weeding</option>
-                        <option value="other">Other</option>
-                    </select>
+                    <select id="actType" required></select>
                 </div>
                 <div class="form-group"><label>Date *</label><input type="date" id="actDate" required></div>
             </div>

@@ -15,13 +15,7 @@
 
 <div class="search-bar">
     <input type="text" id="invSearch" placeholder="Search items…">
-    <select id="invCategory">
-        <option value="">All categories</option>
-        <option value="seed">Seed</option><option value="fertilizer">Fertilizer</option>
-        <option value="chemical">Chemical</option><option value="feed">Feed</option>
-        <option value="veterinary">Veterinary</option><option value="fuel">Fuel</option>
-        <option value="tool">Tool</option><option value="other">Other</option>
-    </select>
+    <select id="invCategory"><option value="">All categories</option></select>
     <label style="display:flex;align-items:center;gap:6px;font-size:0.9rem;cursor:pointer;">
         <input type="checkbox" id="lowStockOnly"> Low stock only
     </label>
@@ -56,12 +50,7 @@
             </div>
             <div class="form-row-2">
                 <div class="form-group"><label>Category *</label>
-                    <select id="itemCategory" required>
-                        <option value="seed">Seed</option><option value="fertilizer">Fertilizer</option>
-                        <option value="chemical">Chemical</option><option value="feed">Feed</option>
-                        <option value="veterinary">Veterinary</option><option value="fuel">Fuel</option>
-                        <option value="tool">Tool</option><option value="other">Other</option>
-                    </select>
+                    <select id="itemCategory" required></select>
                 </div>
                 <div class="form-group"><label>Unit *</label>
                     <input type="text" id="itemUnit" required placeholder="e.g. kg, litres, bags">

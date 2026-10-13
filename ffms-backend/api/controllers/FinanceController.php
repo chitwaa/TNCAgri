@@ -90,7 +90,7 @@ class FinanceController extends BaseController {
         $amount = (float)$body['amount'];
         $currency = $body['currency'] ?? 'ZMW';
         $desc = !empty($body['description']) ? trim($body['description']) : null;
-        $costType = $this->costType($body['cost_type'] ?? null, $type);
+        $costType = $this->costType($user, $body, $type);
         $cropId = !empty($body['crop_id']) ? (int)$body['crop_id'] : null;
         if ($cropId && Scope::farmOf('crop', $cropId) !== $farmId) {
             $this->sendError('VALIDATION_ERROR', 'That crop does not belong to the selected farm.', 400);
@@ -135,7 +135,7 @@ class FinanceController extends BaseController {
         $desc = array_key_exists('description', $body) ? $body['description'] : $existing['description'];
         $cropId = array_key_exists('crop_id', $body) ? (!empty($body['crop_id']) ? (int)$body['crop_id'] : null) : $existing['crop_id'];
         $date = $body['date'] ?? $existing['date'];
-        $costType = array_key_exists('cost_type', $body) ? $this->costType($body['cost_type'], $type) : ($type === 'expense' ? $existing['cost_type'] : null);
+        $costType = array_key_exists('cost_type', $body) || array_key_exists('cost_type_other', $body) ? $this->costType($user, $body, $type) : ($type === 'expense' ? $existing['cost_type'] : null);
 
         $stmt = $this->db->prepare("
             UPDATE finance_transactions SET 
@@ -149,13 +149,16 @@ class FinanceController extends BaseController {
         $this->sendSuccess($stmt->fetch());
     }
 
-    /** Structured cost type, used by budgets and cost reports. Only spending has one. */
-    private function costType($value, string $type): ?string {
-        if ($type !== 'expense' || $value === null || $value === '') return null;
-        if (!in_array($value, ['production', 'input', 'labour', 'fuel', 'equipment', 'other'], true)) {
-            $this->sendError('VALIDATION_ERROR', 'cost_type must be one of: production, input, labour, fuel, equipment, other.', 400);
+    /** Structured cost type, used by budgets and cost reports. Only spending has one; people can add types (OptionLists). */
+    private function costType(array $user, array $body, string $type): ?string {
+        if ($type !== 'expense') {
+            // Income has no cost type: refuse one rather than store a contradiction (the form hides it for income)
+            foreach (['cost_type', 'cost_type_other'] as $k) {
+                if (isset($body[$k]) && trim((string)$body[$k]) !== '') $this->sendError('VALIDATION_ERROR', 'A cost type only applies to spending, not to income.', 400, ['field' => 'cost_type']);
+            }
+            return null;
         }
-        return $value;
+        return $this->listValue($user, 'cost_type', $body, 'cost_type', null);
     }
 
     public function deleteTransaction(int $id): void {

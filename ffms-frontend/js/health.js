@@ -7,8 +7,7 @@
     var S = FFMS.sections, f = S.fmt, src = S.src, p = FFMS.page, esc = p.escHtml;
     var farms = FFMS.api.getFarms() || [];
 
-    var CAUSES = [["disease", "Disease"], ["injury", "Injury"], ["predator", "Predator"], ["old_age", "Old age"], ["birth_complication", "Birth complication"], ["poisoning", "Poisoning"], ["theft", "Theft"], ["slaughter", "Slaughter"], ["unknown", "Unknown"], ["other", "Other"]];
-    function causeLabel(c) { var m = CAUSES.filter(function (x) { return x[0] === c; })[0]; return m ? m[1] : f.title(c); }
+    function causeLabel(c) { return f.opt("death_cause", c); }
 
     // ── Treatments ────────────────────────────────────────────────────────────
     var treatments = {
@@ -36,7 +35,7 @@
             { name: "symptoms", label: "Signs seen", type: "text", wide: true },
             { name: "treatment", label: "Treatment given", type: "text", required: true, placeholder: "e.g. Oxytetracycline LA" },
             { name: "dose", label: "Dose", type: "text", placeholder: "e.g. 10 ml, once" },
-            { name: "route", label: "How given", type: "select", default: "injection", options: [["injection", "Injection"], ["oral", "By mouth"], ["topical", "On the skin"], ["dip", "Dip or spray"], ["pour_on", "Pour-on"], ["other", "Other"]] },
+            { name: "route", label: "How given", type: "select", default: "injection", list: "treatment_route" },
             { name: "start_date", label: "Started", type: "date", required: true, default: S.today },
             { name: "end_date", label: "Last dose", type: "date" },
             { name: "withdrawal_days", label: "Withdrawal period (days)", type: "number", step: "1", min: 0, default: 0, hint: "Days after the last dose before milk or meat may be sold. It is on the medicine label." },
@@ -44,7 +43,7 @@
             { name: "quantity_used", label: "Quantity used", type: "number", min: 0, hint: "In the unit shown for the medicine." },
             { name: "vet_name", label: "Vet", type: "text" },
             { name: "outcome", label: "Outcome", type: "select", default: "ongoing", options: [["ongoing", "Ongoing"], ["recovered", "Recovered"], ["chronic", "Chronic"], ["died", "Died (also record the death)"], ["culled", "Culled"]] },
-            { name: "follow_up_date", label: "Check again on", type: "date" },
+            { name: "follow_up_date", label: "Check again on", type: "date", showIf: { field: "outcome", notIn: ["died", "culled"] } },
             { name: "notes", label: "Notes", type: "text", wide: true }
         ],
         actions: [{
@@ -65,7 +64,7 @@
         searchPlaceholder: "Search tag, species or notes…", empty: "No births, deaths or sales recorded.",
         emptyHelp: "Record a birth and the new animal is added to the herd. Recording a death or sale updates the animal's status.",
         deleteLabel: function (r) { return "this " + r.event_type + " record (a death or sale is undone: the animal goes back to alive)"; },
-        filters: [{ name: "event_type", all: "Births, deaths and sales", options: [["birth", "Births"], ["death", "Deaths"], ["sold", "Sales"]] }, { name: "cause", all: "Any cause", options: CAUSES }],
+        filters: [{ name: "event_type", all: "Births, deaths and sales", options: [["birth", "Births"], ["death", "Deaths"], ["sold", "Sales"]] }, { name: "cause", all: "Any cause", list: "death_cause" }],
         summary: function (rows) {
             var y = new Date().getFullYear() + "-01-01";
             var yr = rows.filter(function (r) { return r.event_date >= y; });
@@ -85,8 +84,8 @@
         ],
         fields: [
             { name: "event_date", label: "Date", type: "date", required: true },
-            { name: "cause", label: "Cause (deaths)", type: "select", options: CAUSES, empty: "Not applicable" },
-            { name: "birth_weight_kg", label: "Birth weight (kg)", type: "number", min: 0 },
+            { name: "cause", label: "Cause of death", type: "select", list: "death_cause", empty: "Not recorded", showIf: { field: "event_type", in: ["death"] } },
+            { name: "birth_weight_kg", label: "Birth weight (kg)", type: "number", min: 0, showIf: { field: "event_type", in: ["birth"] } },
             { name: "details", label: "Notes", type: "text", wide: true }
         ],
         tools: [
@@ -120,7 +119,7 @@
                         fields: [
                             { name: "animal_id", label: "Animal", type: "select", source: src.liveAnimals, required: true, wide: true },
                             { name: "event_date", label: "Date", type: "date", required: true, default: S.today },
-                            { name: "cause", label: "Cause", type: "select", options: CAUSES, default: "unknown", required: true },
+                            { name: "cause", label: "Cause", type: "select", list: "death_cause", default: "unknown", required: true },
                             { name: "details", label: "What happened", type: "text", wide: true }
                         ],
                         submitLabel: "Record death", onSubmit: function (v) { v.event_type = "death"; return post(ctx, v, "Death recorded."); }

@@ -108,9 +108,18 @@
         }).join("");
     }
 
+    // Cost type: a list people can add to (Other + a new name)
+    var costSel = document.getElementById("txCostType");
+    FFMS.lists.ready().then(function () { FFMS.lists.setup(costSel, "cost_type", { empty: "Not classified" }); });
+    // Only spending has a cost type: the box is shown for an expense and hidden (and sent empty) for income
+    var typeSel = document.getElementById("txTypeSel");
+    function applyType() { costSel.closest(".form-group").hidden = typeSel.value !== "expense"; }
+    typeSel.addEventListener("change", applyType);
+
     document.getElementById("btnAddTx").addEventListener("click", function () {
         clearForm();
         document.getElementById("txModalTitle").textContent = "Add Transaction";
+        applyType();
         document.getElementById("txDate").value = new Date().toISOString().split("T")[0];
         p.openModal("txModal");
     });
@@ -121,7 +130,8 @@
         document.getElementById("txFarmId").value   = t.farm_id;
         document.getElementById("txTypeSel").value  = t.type;
         document.getElementById("txCategory").value = t.category;
-        document.getElementById("txCostType").value = t.cost_type || "";
+        FFMS.lists.set(costSel, t.cost_type || "");
+        applyType();
         document.getElementById("txAmount").value   = t.amount;
         document.getElementById("txDate").value     = t.date;
         document.getElementById("txCurrency").value = t.currency || "ZMW";
@@ -133,18 +143,23 @@
     document.getElementById("txForm").addEventListener("submit", function (e) {
         e.preventDefault();
         var id = document.getElementById("txId").value;
+        var expense = document.getElementById("txTypeSel").value === "expense";
+        var problem = expense ? FFMS.lists.problem(costSel) : null;
+        if (problem) { p.showAlert("pageAlert", problem, "error"); return; }
         var payload = {
             farm_id:     parseInt(document.getElementById("txFarmId").value),
             type:        document.getElementById("txTypeSel").value,
             category:    document.getElementById("txCategory").value.trim(),
-            cost_type:   document.getElementById("txTypeSel").value === "expense" ? (document.getElementById("txCostType").value || null) : null,
+            cost_type:   null,
             amount:      parseFloat(document.getElementById("txAmount").value),
             date:        document.getElementById("txDate").value,
             currency:    document.getElementById("txCurrency").value.trim() || "ZMW",
             description: document.getElementById("txDesc").value.trim() || null
         };
+        if (expense) Object.assign(payload, FFMS.lists.values(costSel, "cost_type"));
         var req = id ? FFMS.api.put("/finance/transactions/" + id, payload) : FFMS.api.post("/finance/transactions", payload);
         req.then(function () {
+            if (payload.cost_type_other) FFMS.lists.refresh();
             p.closeModal("txModal");
             p.showAlert("pageAlert", "Transaction saved.", "success");
             loadTransactions();
@@ -163,7 +178,8 @@
     };
 
     function clearForm() {
-        ["txId","txFarmId","txCategory","txAmount","txDate","txDesc","txCostType"].forEach(function (i) { document.getElementById(i).value = ""; });
+        ["txId","txFarmId","txCategory","txAmount","txDate","txDesc"].forEach(function (i) { document.getElementById(i).value = ""; });
+        FFMS.lists.set(costSel, "");
         document.getElementById("txTypeSel").value  = "income";
         document.getElementById("txCurrency").value = "ZMW";
     }

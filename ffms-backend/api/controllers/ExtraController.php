@@ -20,7 +20,10 @@ class ExtraController extends BaseController {
 
     /**
      * slug => module definition.
-     *   fields    name => 'int' | 'dec' | 'date' | 'text' | 'str:LEN' | 'enum:a|b|c'   (append ? to allow null)
+     *   fields    name => 'int' | 'dec' | 'date' | 'text' | 'str:LEN' | 'enum:a|b|c' | 'list:KEY'   (append ? to allow null)
+     *             list:KEY is a dropdown people can add to (OptionLists): "other" plus a name in {name}_other adds it
+     *   depends   field => ['on' => other field, 'in' | 'not_in' => [values], 'label' => ..., 'when' => ..., 'required' => bool]
+     *             the field only applies while the other field has one of those values (see applyDepends)
      *   parent    [column, scope entity]  the farm is taken from this record, not from the request
      *   refs      column => scope entity  must belong to the same farm
      *   ranges    column => [min, max]
@@ -48,7 +51,7 @@ class ExtraController extends BaseController {
             ],
             'invoice-payments' => [
                 'table' => 'invoice_payments', 'resource' => 'invoice_payments', 'audit' => 'INVOICE_PAYMENT',
-                'fields' => ['invoice_id' => 'int', 'amount' => 'dec', 'paid_date' => 'date', 'method' => 'enum:cash|mobile_money|bank|cheque|other', 'reference' => 'str:80?'],
+                'fields' => ['invoice_id' => 'int', 'amount' => 'dec', 'paid_date' => 'date', 'method' => 'list:payment_method', 'reference' => 'str:80?'],
                 'required' => ['invoice_id', 'amount', 'paid_date'], 'parent' => ['invoice_id', 'invoice'],
                 'select' => 't.*, i.invoice_number', 'joins' => 'JOIN invoices i ON i.id = t.invoice_id',
                 'filters' => ['invoice_id'], 'date_col' => 't.paid_date', 'order' => 't.paid_date DESC, t.id DESC',
@@ -96,7 +99,7 @@ class ExtraController extends BaseController {
             ],
             'market-destinations' => [
                 'table' => 'market_destinations', 'resource' => 'market_destinations', 'audit' => 'MARKET_DEST',
-                'fields' => ['name' => 'str:150', 'type' => 'enum:local_market|wholesaler|retailer|processor|export|other', 'location' => 'str:255?', 'distance_km' => 'dec?',
+                'fields' => ['name' => 'str:150', 'type' => 'list:market_type', 'location' => 'str:255?', 'distance_km' => 'dec?',
                              'transport_cost_per_kg' => 'dec?', 'notes' => 'str:255?'],
                 'required' => ['name'], 'search' => ['t.name', 't.location'], 'filters' => ['type'], 'order' => 't.name ASC',
             ],
@@ -118,6 +121,8 @@ class ExtraController extends BaseController {
                 'joins' => 'LEFT JOIN customers c ON c.id = t.customer_id LEFT JOIN suppliers s ON s.id = t.supplier_id',
                 'search' => ['t.title', 't.crop_name', 'c.name', 's.name'], 'filters' => ['status', 'contract_type'], 'order' => 't.start_date DESC, t.id DESC',
                 'decorate' => 'decorateContract',
+                'depends' => ['customer_id' => ['on' => 'contract_type', 'in' => ['buyer', 'contract_farming'], 'label' => 'customer', 'when' => 'buyer and contract-farming agreements'],
+                              'supplier_id' => ['on' => 'contract_type', 'in' => ['supplier'], 'label' => 'supplier', 'when' => 'supplier agreements']],
             ],
             'dispatches' => [
                 'table' => 'dispatches', 'resource' => 'dispatches', 'audit' => 'DISPATCH',
@@ -153,6 +158,7 @@ class ExtraController extends BaseController {
                 'joins' => 'JOIN equipment e ON e.id = t.equipment_id LEFT JOIN users u ON u.id = t.reported_by',
                 'search' => ['e.name', 't.description'], 'filters' => ['status', 'severity', 'equipment_id'], 'order' => "t.status ASC, t.reported_date DESC, t.id DESC",
                 'defaults' => ['reported_date' => 'today'], 'before_create' => 'beforeFault', 'after_create' => 'afterFault', 'before_update' => 'beforeFaultUpdate',
+                'depends' => ['resolved_date' => ['on' => 'status', 'in' => ['resolved'], 'label' => 'resolved date', 'when' => 'a resolved fault']],
             ],
             'pump-readings' => [
                 'table' => 'pump_readings', 'resource' => 'pump_readings', 'audit' => 'PUMP_READING',
@@ -171,7 +177,7 @@ class ExtraController extends BaseController {
             ],
             'livestock-production' => [
                 'table' => 'livestock_production', 'farm_from' => [['animal_id', 'animal']], 'resource' => 'livestock_production', 'audit' => 'LIVESTOCK_PRODUCTION',
-                'fields' => ['animal_id' => 'int?', 'species' => 'str:100?', 'product' => 'enum:milk|eggs|meat|wool|other', 'quantity' => 'dec', 'unit' => 'str:20', 'log_date' => 'date', 'notes' => 'str:255?'],
+                'fields' => ['animal_id' => 'int?', 'species' => 'str:100?', 'product' => 'list:livestock_product', 'quantity' => 'dec', 'unit' => 'str:20', 'log_date' => 'date', 'notes' => 'str:255?'],
                 'required' => ['quantity', 'log_date'], 'refs' => ['animal_id' => 'animal'],
                 'select' => 't.*, a.tag_number', 'joins' => 'LEFT JOIN animals a ON a.id = t.animal_id',
                 'search' => ['a.tag_number', 't.species'], 'filters' => ['product'], 'date_col' => 't.log_date', 'order' => 't.log_date DESC, t.id DESC',
@@ -186,15 +192,16 @@ class ExtraController extends BaseController {
             ],
             'land-use-plans' => [
                 'table' => 'land_use_plans', 'resource' => 'land_use_plans', 'audit' => 'LAND_USE',
-                'fields' => ['field_id' => 'int', 'season' => 'str:40', 'planned_use' => 'enum:crop|pasture|fallow|livestock|other', 'planned_crop' => 'str:100?', 'area_ha' => 'dec?',
+                'fields' => ['field_id' => 'int', 'season' => 'str:40', 'planned_use' => 'list:land_use', 'planned_crop' => 'str:100?', 'area_ha' => 'dec?',
                              'status' => 'enum:planned|active|done', 'notes' => 'str:255?'],
                 'required' => ['field_id', 'season'], 'parent' => ['field_id', 'field'],
                 'select' => 't.*, f.name AS field_name, f.size_hectares', 'joins' => 'JOIN fields f ON f.id = t.field_id',
                 'search' => ['f.name', 't.season', 't.planned_crop'], 'filters' => ['status', 'season', 'planned_use'], 'order' => 't.season DESC, f.name ASC',
+                'depends' => ['planned_crop' => ['on' => 'planned_use', 'not_in' => ['fallow', 'livestock'], 'label' => 'crop or pasture grown', 'when' => 'land that will be sown (not fallow or livestock)']],
             ],
             'postharvest-records' => [
                 'table' => 'postharvest_records', 'resource' => 'postharvest_records', 'audit' => 'POSTHARVEST',
-                'fields' => ['harvest_id' => 'int', 'record_date' => 'date', 'handling' => 'enum:cleaning|sorting|washing|drying|curing|cooling|other', 'packaging' => 'str:80?', 'units' => 'int?',
+                'fields' => ['harvest_id' => 'int', 'record_date' => 'date', 'handling' => 'list:postharvest_handling', 'packaging' => 'str:80?', 'units' => 'int?',
                              'unit_weight_kg' => 'dec?', 'notes' => 'str:255?'],
                 'required' => ['harvest_id', 'record_date'], 'parent' => ['harvest_id', 'harvest'],
                 'select' => "t.*, c.crop_name, h.harvest_date, h.quantity_kg AS harvested_kg, ROUND(COALESCE(t.units, 0) * COALESCE(t.unit_weight_kg, 0), 1) AS packed_kg",
@@ -203,7 +210,7 @@ class ExtraController extends BaseController {
             ],
             'reminders' => [
                 'table' => 'reminders', 'resource' => 'reminders', 'audit' => 'REMINDER',
-                'fields' => ['type' => 'enum:planting|fertilizer|spray|irrigation|vaccination|other', 'title' => 'str:150', 'due_date' => 'date', 'crop_id' => 'int?', 'field_id' => 'int?',
+                'fields' => ['type' => 'list:reminder_type', 'title' => 'str:150', 'due_date' => 'date', 'crop_id' => 'int?', 'field_id' => 'int?',
                              'repeat_days' => 'int?', 'status' => 'enum:open|done'],
                 'required' => ['title', 'due_date'], 'refs' => ['crop_id' => 'crop', 'field_id' => 'field'], 'ranges' => ['repeat_days' => [1, 730]],
                 'select' => 't.*, c.crop_name, f.name AS field_name', 'joins' => 'LEFT JOIN crops c ON c.id = t.crop_id LEFT JOIN fields f ON f.id = t.field_id',
@@ -242,22 +249,31 @@ class ExtraController extends BaseController {
                 'select' => 't.*, l.lot_number, f.name AS field_name', 'joins' => 'LEFT JOIN seed_lots l ON l.id = t.seed_lot_id LEFT JOIN fields f ON f.id = t.field_id',
                 'search' => ['t.crop_name', 't.variety', 'f.name'], 'filters' => ['status'], 'date_col' => 't.sown_date', 'order' => 't.sown_date DESC, t.id DESC',
                 'before_create' => 'checkNurseryCreate', 'before_update' => 'checkNurseryUpdate', 'decorate' => 'decorateNursery',
+                'depends' => ['transplant_date' => ['on' => 'status', 'in' => ['transplanted'], 'label' => 'transplant date', 'when' => 'a transplanted batch'],
+                              'transplanted_qty' => ['on' => 'status', 'in' => ['transplanted'], 'label' => 'number transplanted', 'when' => 'a transplanted batch', 'required' => true],
+                              'field_id' => ['on' => 'status', 'in' => ['transplanted'], 'label' => 'field it went to', 'when' => 'a transplanted batch']],
             ],
             'animal-events' => [
                 'table' => 'animal_events', 'farm_from' => [['animal_id', 'animal'], ['dam_id', 'animal']], 'resource' => 'animal_events', 'audit' => 'ANIMAL_EVENT',
                 'fields' => ['event_type' => 'enum:birth|death|sold', 'animal_id' => 'int?', 'event_date' => 'date', 'dam_id' => 'int?', 'sire_id' => 'int?', 'birth_weight_kg' => 'dec?', 'litter_size' => 'int?',
-                             'stillborn' => 'int?', 'cause' => 'enum:disease|injury|predator|old_age|birth_complication|poisoning|theft|slaughter|unknown|other?', 'details' => 'str:255?'],
+                             'stillborn' => 'int?', 'cause' => 'list:death_cause?', 'details' => 'str:255?'],
                 'required' => ['event_type', 'event_date'], 'refs' => ['animal_id' => 'animal', 'dam_id' => 'animal', 'sire_id' => 'animal'], 'ranges' => ['litter_size' => [1, 20], 'stillborn' => [0, 20]],
                 'transient' => ['new_tag', 'new_sex', 'new_species', 'new_breed'],
                 'select' => 't.*, a.tag_number, a.species, a.breed, d.tag_number AS dam_tag, sr.tag_number AS sire_tag',
                 'joins' => 'LEFT JOIN animals a ON a.id = t.animal_id LEFT JOIN animals d ON d.id = t.dam_id LEFT JOIN animals sr ON sr.id = t.sire_id',
                 'search' => ['a.tag_number', 'a.species', 't.details'], 'filters' => ['event_type', 'cause'], 'date_col' => 't.event_date', 'order' => 't.event_date DESC, t.id DESC',
-                'before_create' => 'beforeAnimalEvent', 'after_create' => 'afterAnimalEvent', 'before_update' => 'beforeEventUpdate', 'before_delete' => 'rememberEvent', 'after_delete' => 'afterEventDelete',
+                'before_create' => 'beforeAnimalEvent', 'after_create' => 'afterAnimalEvent', 'before_update' => 'beforeEventUpdate',
+                'depends' => ['cause' => ['on' => 'event_type', 'in' => ['death'], 'label' => 'cause', 'when' => 'a death'],
+                              'dam_id' => ['on' => 'event_type', 'in' => ['birth'], 'label' => 'mother', 'when' => 'a birth'],
+                              'sire_id' => ['on' => 'event_type', 'in' => ['birth'], 'label' => 'father', 'when' => 'a birth'],
+                              'birth_weight_kg' => ['on' => 'event_type', 'in' => ['birth'], 'label' => 'birth weight', 'when' => 'a birth'],
+                              'litter_size' => ['on' => 'event_type', 'in' => ['birth'], 'label' => 'litter size', 'when' => 'a birth'],
+                              'stillborn' => ['on' => 'event_type', 'in' => ['birth'], 'label' => 'number stillborn', 'when' => 'a birth']], 'before_delete' => 'rememberEvent', 'after_delete' => 'afterEventDelete',
             ],
             'animal-treatments' => [
                 'table' => 'animal_treatments', 'farm_from' => [['animal_id', 'animal']], 'resource' => 'animal_treatments', 'audit' => 'ANIMAL_TREATMENT',
                 'fields' => ['animal_id' => 'int?', 'species' => 'str:100?', 'condition_name' => 'str:150', 'symptoms' => 'str:255?', 'treatment' => 'str:150', 'dose' => 'str:80?',
-                             'route' => 'enum:oral|injection|topical|dip|pour_on|other', 'start_date' => 'date', 'end_date' => 'date?', 'withdrawal_days' => 'int', 'medicine_item_id' => 'int?',
+                             'route' => 'list:treatment_route', 'start_date' => 'date', 'end_date' => 'date?', 'withdrawal_days' => 'int', 'medicine_item_id' => 'int?',
                              'quantity_used' => 'dec?', 'vet_name' => 'str:100?', 'outcome' => 'enum:ongoing|recovered|died|culled|chronic', 'follow_up_date' => 'date?', 'notes' => 'str:255?'],
                 'required' => ['condition_name', 'treatment', 'start_date'], 'refs' => ['animal_id' => 'animal', 'medicine_item_id' => 'item'], 'ranges' => ['withdrawal_days' => [0, 365]],
                 'select' => "t.*, a.tag_number, COALESCE(a.species, t.species) AS species_label, i.item_name AS medicine_name,
@@ -266,11 +282,12 @@ class ExtraController extends BaseController {
                 'joins' => 'LEFT JOIN animals a ON a.id = t.animal_id LEFT JOIN inventory_items i ON i.id = t.medicine_item_id',
                 'search' => ['t.condition_name', 't.treatment', 'a.tag_number', 'a.species', 't.species'], 'filters' => ['outcome'], 'date_col' => 't.start_date', 'order' => 't.start_date DESC, t.id DESC',
                 'before_create' => 'beforeTreatment', 'after_create' => 'afterTreatment',
+                'depends' => ['follow_up_date' => ['on' => 'outcome', 'not_in' => ['died', 'culled'], 'label' => 'follow-up date', 'when' => 'an animal that is still alive (not died or culled)']],
             ],
             'scouting' => [
                 'table' => 'scouting_observations', 'resource' => 'scouting_observations', 'audit' => 'SCOUTING',
-                'fields' => ['field_id' => 'int', 'crop_id' => 'int?', 'scout_date' => 'date', 'sample_point' => 'str:60?', 'growth_stage' => 'str:60?', 'category' => 'enum:pest|disease|weed|nutrient|water|other',
-                             'finding' => 'str:150', 'plants_checked' => 'int', 'plants_affected' => 'int', 'severity' => 'int', 'action' => 'enum:none|monitor|spray|remove|irrigate|fertilise|other', 'notes' => 'str:255?'],
+                'fields' => ['field_id' => 'int', 'crop_id' => 'int?', 'scout_date' => 'date', 'sample_point' => 'str:60?', 'growth_stage' => 'str:60?', 'category' => 'list:scouting_category',
+                             'finding' => 'str:150', 'plants_checked' => 'int', 'plants_affected' => 'int', 'severity' => 'int', 'action' => 'list:scouting_action', 'notes' => 'str:255?'],
                 'required' => ['field_id', 'scout_date', 'finding', 'plants_checked'], 'parent' => ['field_id', 'field'], 'refs' => ['crop_id' => 'crop'],
                 'ranges' => ['severity' => [0, 5], 'plants_checked' => [1, 100000], 'plants_affected' => [0, 100000]],
                 'select' => 't.*, f.name AS field_name, c.crop_name', 'joins' => 'JOIN fields f ON f.id = t.field_id LEFT JOIN crops c ON c.id = t.crop_id',
@@ -426,6 +443,7 @@ class ExtraController extends BaseController {
 
         $this->reqBody = $body;
         $vals = $this->coerce($cfg, $body, true, $user);
+        $this->applyDepends($cfg, $vals, $body, null);
         $this->checkRefs($cfg, $vals, $farmId);
         if (!empty($cfg['before_create'])) $this->{$cfg['before_create']}($vals, $farmId, $user);
 
@@ -468,6 +486,7 @@ class ExtraController extends BaseController {
         if (!empty($cfg['parent']) && isset($vals[$cfg['parent'][0]])) unset($vals[$cfg['parent'][0]]);
         $this->checkRefs($cfg, $vals, $farmId);
         if (!empty($cfg['before_update'])) $this->{$cfg['before_update']}($id, $vals, $farmId, $user);
+        $this->applyDepends($cfg, $vals, $body, $this->rowOf($cfg['table'], $id));
 
         $this->applyUpdate($cfg, $id, $vals);
         if (!empty($cfg['after_update'])) $this->{$cfg['after_update']}($id, $vals, $farmId, $user);
@@ -504,6 +523,7 @@ class ExtraController extends BaseController {
             $nullable = substr($spec, -1) === '?';
             $spec = rtrim($spec, '?');
             $raw = $body[$name] ?? null;
+            if (strpos($spec, 'list:') === 0 && trim((string)$raw) === '' && trim((string)($body[$name . '_other'] ?? '')) !== '') $raw = OptionLists::OTHER;
             if ($raw === null || (is_string($raw) && trim($raw) === '')) {
                 if (in_array($name, $cfg['required'] ?? [], true)) $this->sendError('VALIDATION_ERROR', "{$name} is required.", 400);
                 if ($nullable) { $out[$name] = null; }
@@ -526,6 +546,10 @@ class ExtraController extends BaseController {
                 case 'enum':
                     if (!in_array($raw, explode('|', $arg), true)) $this->sendError('VALIDATION_ERROR', "{$name} must be one of: " . str_replace('|', ', ', $arg) . '.', 400);
                     $v = $raw; break;
+                case 'list':
+                    try { $v = OptionLists::resolve($this->db, $arg, $raw, $body[$name . '_other'] ?? null, (int)$user['id']); }
+                    catch (InvalidArgumentException $e) { $this->sendError('VALIDATION_ERROR', $e->getMessage(), 400, ['field' => $name]); }
+                    break;
                 case 'text':
                     $v = mb_substr(trim((string)$raw), 0, 4000); break;
                 default: // str:LEN
@@ -537,6 +561,33 @@ class ExtraController extends BaseController {
             $out[$name] = $v;
         }
         return $out;
+    }
+
+    /**
+     * Fields that only make sense for some values of another field (a cause only for a death, a resolved date only for a
+     * resolved fault). The form hides them (sections.js showIf); here the rule is enforced whatever sent the request:
+     *   - sent with a value while it does not apply: refused, so nothing contradictory is stored;
+     *   - left over from before an edit changed the other field (an "ongoing" treatment's follow-up date after it is
+     *     marked "recovered"): cleared;
+     *   - 'required' and it applies, but empty: refused.
+     * $row is the stored record on an update (null on create).
+     */
+    private function applyDepends(array $cfg, array &$vals, array $body, ?array $row): void {
+        foreach ($cfg['depends'] ?? [] as $field => $rule) {
+            $on = $rule['on'];
+            $ctl = array_key_exists($on, $vals) ? $vals[$on] : ($row[$on] ?? ($cfg['defaults'][$on] ?? null));
+            $applies = isset($rule['in']) ? in_array((string)$ctl, $rule['in'], true) : !in_array((string)$ctl, $rule['not_in'], true);
+            $sent = array_key_exists($field, $body) && $body[$field] !== null && trim((string)$body[$field]) !== '';
+            if (!$applies) {
+                if ($sent) $this->bad(ucfirst($rule['label']) . " only applies to {$rule['when']}.");
+                if (array_key_exists($field, $vals) || ($row && $row[$field] !== null)) $vals[$field] = null;
+                continue;
+            }
+            if (!empty($rule['required'])) {
+                $v = array_key_exists($field, $vals) ? $vals[$field] : ($row[$field] ?? null);
+                if ($v === null || $v === '') $this->bad("Enter the {$rule['label']} for {$rule['when']}.");
+            }
+        }
     }
 
     /** Every link to another record must stay on the same farm, so a record can't be attached across farms. */
@@ -843,7 +894,13 @@ class ExtraController extends BaseController {
         if ($v['planned_end'] < $v['planned_start']) $this->bad('The harvest cannot end before it starts.');
         if ((float)$v['target_kg'] <= 0) $this->bad('Enter the amount you expect to harvest.');
     }
-    private function checkPlanCreate(array &$vals, int $farmId, array $user): void { $this->checkPlan($vals); }
+    private function checkPlanCreate(array &$vals, int $farmId, array $user): void {
+        $this->checkPlan($vals);
+        // Only a crop that will still be harvested can get a harvest plan (a Failed crop has no harvest)
+        $st = $this->db->prepare('SELECT crop_name, status FROM crops WHERE id = ?'); $st->execute([$vals['crop_id']]);
+        $crop = $st->fetch();
+        if ($crop && $crop['status'] === 'failed') $this->bad("{$crop['crop_name']} is marked Failed, so there is no harvest to plan.");
+    }
     private function checkPlanUpdate(int $id, array &$vals, int $farmId, array $user): void { $this->checkPlan(array_merge($this->rowOf('harvest_plans', $id), $vals)); }
     private function decoratePlan(array &$r): void {
         $w = [];

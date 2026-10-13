@@ -7,6 +7,11 @@
     var allItems  = [];
     var itemStore = {};
 
+    // Category: a list people can add to (Other + a new name), for the form and the filter
+    var catSel = document.getElementById("itemCategory");
+    FFMS.lists.ready().then(function () { FFMS.lists.setup(catSel, "inventory_category", { default: "seed" }); });
+    FFMS.lists.filter(document.getElementById("invCategory"), "inventory_category", "All categories");
+
     function loadFarms() {
         FFMS.api.get("/farms").then(function (farms) {
             p.populateSelect("itemFarmId", farms || [], "id", "name", "Select farm…");
@@ -25,7 +30,8 @@
         var endpoint = lowOnly ? "/inventory/low-stock" : "/inventory";
         var qs = parts.length ? "?" + parts.join("&") : "";
 
-        FFMS.api.get(endpoint + qs).then(function (items) {
+        Promise.all([FFMS.api.get(endpoint + qs), FFMS.lists.ready()]).then(function (res) {
+            var items = res[0];
             allItems  = items || [];
             itemStore = {};
             allItems.forEach(function (i) { itemStore[i.id] = i; });
@@ -60,7 +66,7 @@
             actions += "</td>";
             return "<tr>" +
                 "<td><strong>" + p.escHtml(item.item_name) + "</strong></td>" +
-                "<td>" + p.escHtml(item.category) + "</td>" +
+                "<td>" + p.escHtml(FFMS.lists.label("inventory_category", item.category)) + "</td>" +
                 "<td>" + parseFloat(item.quantity).toLocaleString() + "</td>" +
                 "<td>" + p.escHtml(item.unit) + "</td>" +
                 "<td>" + parseFloat(item.reorder_level).toLocaleString() + "</td>" +
@@ -79,7 +85,7 @@
         document.getElementById("itemId").value       = item.id;
         document.getElementById("itemFarmId").value   = item.farm_id;
         document.getElementById("itemName").value     = item.item_name;
-        document.getElementById("itemCategory").value = item.category;
+        FFMS.lists.set(catSel, item.category);
         document.getElementById("itemUnit").value     = item.unit;
         document.getElementById("itemQty").value      = item.quantity;
         document.getElementById("itemReorder").value  = item.reorder_level;
@@ -91,17 +97,20 @@
     document.getElementById("itemForm").addEventListener("submit", function (e) {
         e.preventDefault();
         var id = document.getElementById("itemId").value;
+        var problem = FFMS.lists.problem(catSel);
+        if (problem) { p.showAlert("pageAlert", problem, "error"); return; }
         var payload = {
             farm_id:       parseInt(document.getElementById("itemFarmId").value),
             item_name:     document.getElementById("itemName").value.trim(),
-            category:      document.getElementById("itemCategory").value,
             unit:          document.getElementById("itemUnit").value.trim(),
             quantity:      parseFloat(document.getElementById("itemQty").value),
             reorder_level: parseFloat(document.getElementById("itemReorder").value),
             expiry_date:   document.getElementById("itemExpiry").value || null
         };
+        Object.assign(payload, FFMS.lists.values(catSel, "category"));
         var req = id ? FFMS.api.put("/inventory/" + id, payload) : FFMS.api.post("/inventory", payload);
         req.then(function () {
+            if (payload.category_other) FFMS.lists.refresh();
             p.closeModal("itemModal"); p.showAlert("pageAlert","Item saved.","success"); loadInventory();
         }).catch(function (err) { p.showAlert("pageAlert", err.message, "error"); });
     });
@@ -118,7 +127,7 @@
         ["itemId","itemFarmId","itemName","itemUnit","itemExpiry"].forEach(function (i) { document.getElementById(i).value = ""; });
         document.getElementById("itemQty").value     = "0";
         document.getElementById("itemReorder").value = "0";
-        document.getElementById("itemCategory").value= "seed";
+        FFMS.lists.set(catSel, "seed");
     }
 
     window.openStockMovement = function (id) {

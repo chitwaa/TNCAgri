@@ -101,6 +101,7 @@ require_once __DIR__ . '/controllers/AssistantController.php';
 require_once __DIR__ . '/controllers/VisionController.php';
 require_once __DIR__ . '/controllers/WhatIfController.php';
 require_once __DIR__ . '/controllers/AutopilotController.php';
+require_once __DIR__ . '/controllers/OptionsController.php';
 
 // Extract requested path
 $uri = $_SERVER['REQUEST_URI'] ?? '/';
@@ -476,6 +477,12 @@ try {
         (new VisionController())->link((int)$m[1]);
     } elseif ($path === '/vision/plan' && $method === 'POST') {
         (new VisionController())->plan();
+    } elseif ($path === '/options' && $method === 'GET') {
+        (new OptionsController())->index();
+    } elseif (preg_match('#^/options/(\d+)$#', $path, $m) && ($method === 'PUT' || $method === 'PATCH')) {
+        (new OptionsController())->update((int)$m[1]);
+    } elseif (preg_match('#^/options/(\d+)$#', $path, $m) && $method === 'DELETE') {
+        (new OptionsController())->delete((int)$m[1]);
     } elseif ($path === '/autopilot' && $method === 'GET') {
         (new AutopilotController())->status();
     } elseif ($path === '/autopilot/run' && $method === 'POST') {

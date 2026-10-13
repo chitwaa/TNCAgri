@@ -166,6 +166,28 @@ Each returns a summarized JSON the frontend renders as a table/chart — no new 
 ## 21. Security & User Management
 Covered under Auth & Users above, plus role-based access — see the Security Spec doc for the middleware contract.
 
+## Status decides which details apply
+`POST/PUT /crops`: `status` is `planned | growing | harvested | failed` (anything else is refused).
+- `harvested` needs `actual_harvest_date` and `yield_kg` (> 0; with harvest records the yield is their total and cannot be overridden).
+- `failed` needs `failed_date` and `failure_reason` (a list that grows: `"other"` + `failure_reason_other`); no yield, no harvest date, no harvest records.
+- `growing`, `harvested` and `failed` need a `planting_date` that is not in the future; `growing` takes no typed yield.
+- A detail that does not fit the status is refused with 400 when sent with a value, and cleared when left over from the old status.
+
+`POST /harvests` is refused for a Planned or Failed crop, before its planting date, or in the future. Records handled by the
+generic resources follow the same rule through their `depends` settings (animal events, nursery batches, contracts, land use,
+treatments), and `cost_type` is refused on income.
+
+## Dropdown lists that grow ("Other")
+```
+GET    /options              every list: { list_key: { noun, options: [{ id, value, label, builtin }] } }   (?usage=1: + used, administrators)
+PUT    /options/{id}         { label }   administrator: correct the spelling of an option people added
+DELETE /options/{id}         administrator: remove an option people added that no record uses
+```
+A record field backed by a list (e.g. `type` on `/irrigation-systems`) takes an option's `value`. To add a new option,
+send `"type": "other", "type_other": "Centre pivot"`: the record is saved with the new option, and the option joins the
+list for everyone. A name already on the list (any case or spelling) is reused. A value that is not on the list is
+refused with 400. Plain `"other"` without a name is still accepted.
+
 ---
 
 ## Build order recommendation (so frontend isn't blocked)

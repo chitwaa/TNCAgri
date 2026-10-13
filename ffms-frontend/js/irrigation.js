@@ -46,8 +46,14 @@
     }
 
     // ── Systems ───────────────────────────────────────────────────────────────
+    // System type: a list people can add to (Other + a new name)
+    var typeSel = document.getElementById("systemType");
+    FFMS.lists.ready().then(function () { FFMS.lists.setup(typeSel, "irrigation_type", { default: "drip" }); });
+    function typeLabel(v) { return FFMS.lists.label("irrigation_type", v); }
+
     function loadSystems() {
-        FFMS.api.get("/irrigation-systems").then(function (systems) {
+        Promise.all([FFMS.api.get("/irrigation-systems"), FFMS.lists.ready()]).then(function (res) {
+            var systems = res[0];
             allSystems = systems || [];
             systemStore = {};
             allSystems.forEach(function (s) { systemStore[s.id] = s; });
@@ -82,7 +88,7 @@
             return "<tr>" +
                 "<td>" + p.escHtml(s.field_name || "Field #" + s.field_id) + "</td>" +
                 "<td>" + p.escHtml(s.farm_name || "—") + "</td>" +
-                "<td><span class='badge badge-blue'>" + p.escHtml(s.type) + "</span></td>" +
+                "<td><span class='badge badge-blue'>" + p.escHtml(typeLabel(s.type)) + "</span></td>" +
                 "<td>" + p.escHtml(s.water_source || "—") + "</td>" +
                 "<td>" + p.statusBadge(s.status) + "</td>" +
                 actions + "</tr>";
@@ -102,7 +108,7 @@
         setTimeout(function() {
             document.getElementById("systemId").value     = s.id;
             document.getElementById("systemFieldId").value= s.field_id;
-            document.getElementById("systemType").value   = s.type;
+            FFMS.lists.set(typeSel, s.type);
             document.getElementById("systemSource").value = s.water_source || "";
             document.getElementById("systemStatus").value = s.status;
         }, 100);
@@ -113,14 +119,16 @@
     document.getElementById("systemForm").addEventListener("submit", function (e) {
         e.preventDefault();
         var id = document.getElementById("systemId").value;
-        var payload = {
+        var problem = FFMS.lists.problem(typeSel);
+        if (problem) { p.showAlert("pageAlert", problem, "error"); return; }
+        var payload = Object.assign(FFMS.lists.values(typeSel, "type"), {
             field_id:     parseInt(document.getElementById("systemFieldId").value),
-            type:         document.getElementById("systemType").value,
             water_source: document.getElementById("systemSource").value.trim() || null,
             status:       document.getElementById("systemStatus").value
-        };
+        });
         var req = id ? FFMS.api.put("/irrigation-systems/" + id, payload) : FFMS.api.post("/irrigation-systems", payload);
         req.then(function () {
+            if (payload.type_other) FFMS.lists.refresh();
             p.closeModal("systemModal");
             p.showAlert("pageAlert", "System saved.", "success");
             loadSystems();
@@ -138,7 +146,7 @@
 
     function clearSystemForm() {
         ["systemId", "systemFieldId", "systemSource"].forEach(function (i) { document.getElementById(i).value = ""; });
-        document.getElementById("systemType").value = "drip";
+        FFMS.lists.set(typeSel, "drip");
         document.getElementById("systemStatus").value = "active";
     }
 
@@ -149,7 +157,7 @@
         systems.forEach(function (s) {
             var opt = document.createElement("option");
             opt.value = s.id;
-            opt.textContent = s.type + " — " + (s.field_name || "Field #" + s.field_id);
+            opt.textContent = typeLabel(s.type) + " — " + (s.field_name || "Field #" + s.field_id);
             sel.appendChild(opt);
         });
     }
