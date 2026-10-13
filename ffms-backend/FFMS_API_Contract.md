@@ -166,6 +166,18 @@ Each returns a summarized JSON the frontend renders as a table/chart — no new 
 ## 21. Security & User Management
 Covered under Auth & Users above, plus role-based access — see the Security Spec doc for the middleware contract.
 
+## Plant pests and animal pests
+`host` is `plant` or `animal` on guide entries and on reports.
+```
+GET  /pest-knowledge?host=plant|animal           only that side's pests and diseases
+GET  /pest-knowledge/advice?name=&host=&field_id=|animal_id=   advice from that side of the guide only
+GET  /pest-disease-reports?host=plant|animal     and  /pest-disease-reports/insights?host=...
+POST /pest-disease-reports  { host, type, name, date, field_id (plant) | animal_id (animal), ... }
+```
+A plant report needs a field and takes no animal; an animal report needs an animal and takes no field or crop. Without
+`host`, a report naming an animal is an animal report (older callers keep working). A name the guide knows only on the
+other side is refused, and so is stock that does not suit the side (veterinary for crops, anything but veterinary for animals).
+
 ## Status decides which details apply
 `POST/PUT /crops`: `status` is `planned | growing | harvested | failed` (anything else is refused).
 - `harvested` needs `actual_harvest_date` and `yield_kg` (> 0; with harvest records the yield is their total and cannot be overridden).
