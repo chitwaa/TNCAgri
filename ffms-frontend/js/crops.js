@@ -45,7 +45,8 @@
         if (farmId) parts.push("farm_id=" + encodeURIComponent(farmId));
         var qs = parts.length ? "?" + parts.join("&") : "";
 
-        FFMS.api.get("/crops" + qs).then(function (crops) {
+        Promise.all([FFMS.api.get("/crops" + qs), FFMS.lists.ready()]).then(function (res) {
+            var crops = res[0];
             allCrops  = crops || [];
             cropStore = {};
             allCrops.forEach(function (c) { cropStore[c.id] = c; });
@@ -90,13 +91,75 @@
                 "<td>" + p.fmtDate(c.planting_date) + "</td>" +
                 "<td>" + p.fmtDate(c.expected_harvest_date) + "</td>" +
                 "<td>" + p.statusBadge(c.status) + "</td>" +
-                "<td>" + (c.yield_kg ? parseFloat(c.yield_kg).toLocaleString() + " kg" : "—") + "</td>" +
+                "<td>" + yieldCell(c) + "</td>" +
                 actions + "</tr>";
         }).join("");
     }
 
+    function yieldCell(c) {
+        if (c.status === "failed") return "<span class='cell-sub'>No harvest" + (c.failure_reason ? ": " + p.escHtml(FFMS.lists.label("crop_failure_reason", c.failure_reason)) : "") + "</span>";
+        if (c.status === "growing" && parseFloat(c.yield_kg) > 0) return parseFloat(c.yield_kg).toLocaleString() + " kg <div class='cell-sub'>picked so far</div>";
+        return c.yield_kg ? parseFloat(c.yield_kg).toLocaleString() + " kg" : "—";
+    }
+
+    // ── The crop's status decides which details apply ────────────────────────
+    // The same rules are enforced by the server (CropController::lifecycle), so this only keeps the form honest:
+    // a detail that does not fit the status is hidden, not required and sent empty.
+    var statusSel = document.getElementById("cropStatusSel"), failSel = document.getElementById("cropFailReason");
+    var editing = null;    // the crop being edited (null when adding)
+    var STATUS_HINT = {
+        planned: "Not planted yet. The planting date is when you plan to plant.",
+        growing: "In the ground. Record each harvest under Harvest; the yield follows from those records.",
+        harvested: "Finished. Enter when it was harvested and how much it yielded.",
+        failed: "Lost before harvest. Say when and why; a failed crop has no harvest or yield."
+    };
+    FFMS.lists.ready().then(function () { FFMS.lists.setup(failSel, "crop_failure_reason", { empty: "Choose a reason…" }); });
+
+    function today() { return new Date().toISOString().split("T")[0]; }
+    function picks() { return editing ? parseInt(editing.harvest_count || 0, 10) : 0; }
+
+    function applyStatus() {
+        var st = statusSel.value, n = picks(), kg = editing ? parseFloat(editing.harvested_kg || 0) : 0;
+        document.querySelectorAll("#cropForm .status-block").forEach(function (b) {
+            b.hidden = b.getAttribute("data-status").split(" ").indexOf(st) === -1;
+        });
+        document.getElementById("cropPickedBlock").hidden = !(st === "growing" && n > 0);
+        document.getElementById("cropPickedNote").textContent = n ? "Picked so far: " + kg.toLocaleString() + " kg in " + n + " harvest record" + (n === 1 ? "" : "s") + "." : "";
+        document.getElementById("cropStatusHint").textContent = STATUS_HINT[st];
+
+        var plant = document.getElementById("cropPlantDate");
+        document.getElementById("cropPlantLabel").textContent = st === "planned" ? "Planned planting date" : "Planting date *";
+        plant.required = st !== "planned";
+        if (st === "planned") plant.removeAttribute("max"); else plant.max = today();
+
+        var hd = document.getElementById("cropHarvestDate"), y = document.getElementById("cropYield");
+        hd.required = st === "harvested"; hd.max = today();
+        // With harvest records the yield is their total and cannot be typed over
+        y.required = st === "harvested" && !n; y.readOnly = !!n;
+        if (n && st === "harvested") y.value = kg;
+        document.getElementById("cropYieldHint").textContent = n ? "The total of " + n + " harvest record" + (n === 1 ? "" : "s") + ". Change those under Harvest." : "Everything this crop produced.";
+
+        var fd = document.getElementById("cropFailedDate");
+        fd.required = st === "failed"; fd.max = today();
+        failSel.required = st === "failed";
+        if (st === "failed" && !fd.value) fd.value = today();
+        if (st === "harvested" && !hd.value) hd.value = today();
+    }
+    statusSel.addEventListener("change", applyStatus);
+
+    /** A crop with harvest records cannot go back to Planned or be Failed: say so in the list instead of letting the save fail. */
+    function lockStatuses() {
+        var n = picks();
+        Array.prototype.forEach.call(statusSel.options, function (o) {
+            var blocked = n > 0 && (o.value === "planned" || o.value === "failed");
+            o.disabled = blocked;
+            o.textContent = { planned: "Planned", growing: "Growing", harvested: "Harvested", failed: "Failed" }[o.value] + (blocked ? " (it has harvest records)" : "");
+        });
+    }
+
     document.getElementById("btnAddCrop").addEventListener("click", function () {
         clearForm();
+        editing = null; lockStatuses(); applyStatus();
         document.getElementById("cropModalTitle").textContent = "Add Crop";
         p.openModal("cropModal");
     });
@@ -114,6 +177,10 @@
         document.getElementById("cropDensity").value    = c.planting_density || "";
         document.getElementById("cropArea").value       = c.area_ha || "";
         document.getElementById("cropYield").value      = c.yield_kg || "";
+        document.getElementById("cropHarvestDate").value = c.actual_harvest_date || "";
+        document.getElementById("cropFailedDate").value = c.failed_date || "";
+        FFMS.lists.set(failSel, c.failure_reason || "");
+        editing = c; lockStatuses(); applyStatus();
         document.getElementById("cropModalTitle").textContent = "Edit Crop";
         p.openModal("cropModal");
     };
@@ -121,19 +188,32 @@
     document.getElementById("cropForm").addEventListener("submit", function (e) {
         e.preventDefault();
         var id = document.getElementById("cropId").value;
+        var st = statusSel.value;
+        if (st === "failed") {
+            var problem = FFMS.lists.problem(failSel) || (failSel.value ? null : "Say why the crop failed.");
+            if (problem) { p.showAlert("pageAlert", problem, "error"); return; }
+        }
         var payload = {
             field_id:              parseInt(document.getElementById("cropFieldId").value),
             crop_name:             document.getElementById("cropName").value.trim(),
             variety:               document.getElementById("cropVariety").value.trim() || null,
-            status:                document.getElementById("cropStatusSel").value,
+            status:                st,
             planting_date:         document.getElementById("cropPlantDate").value || null,
             expected_harvest_date: document.getElementById("cropExpHarvest").value || null,
             planting_density:      document.getElementById("cropDensity").value.trim() || null,
             area_ha:               document.getElementById("cropArea").value.trim() || null,
-            yield_kg:              document.getElementById("cropYield").value || null
+            // Details that do not fit the status are sent empty, so an earlier status leaves nothing behind
+            actual_harvest_date:   st === "harvested" ? document.getElementById("cropHarvestDate").value || null : null,
+            failed_date:           st === "failed" ? document.getElementById("cropFailedDate").value || null : null,
+            failure_reason:        null
         };
+        // The yield is typed only for a harvested crop without harvest records; otherwise the server works it out
+        if (st === "harvested" && !picks()) payload.yield_kg = document.getElementById("cropYield").value || null;
+        else if (st !== "growing" && st !== "harvested") payload.yield_kg = null;
+        if (st === "failed") Object.assign(payload, FFMS.lists.values(failSel, "failure_reason"));
         var req = id ? FFMS.api.put("/crops/" + id, payload) : FFMS.api.post("/crops", payload);
         req.then(function () {
+            if (payload.failure_reason_other) FFMS.lists.refresh();
             p.closeModal("cropModal");
             p.showAlert("pageAlert", "Crop saved successfully.", "success");
             loadCrops();
@@ -151,9 +231,10 @@
 
     function clearForm() {
         document.getElementById("cropId").value = "";
-        ["cropFieldId","cropName","cropVariety","cropPlantDate","cropExpHarvest","cropDensity","cropArea","cropYield"]
+        ["cropFieldId","cropName","cropVariety","cropPlantDate","cropExpHarvest","cropDensity","cropArea","cropYield","cropHarvestDate","cropFailedDate"]
             .forEach(function (id) { document.getElementById(id).value = ""; });
         document.getElementById("cropStatusSel").value = "planned";
+        FFMS.lists.set(failSel, "");
     }
 
     document.getElementById("cropSearch").addEventListener("input", loadCrops);

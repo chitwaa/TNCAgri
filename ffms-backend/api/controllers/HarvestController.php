@@ -90,6 +90,7 @@ class HarvestController extends BaseController {
         $losses = isset($body['losses_kg']) && $body['losses_kg'] !== '' ? max(0.0, (float)$body['losses_kg']) : 0.0;
         if ($losses > $qty) $this->sendError('VALIDATION_ERROR', 'Losses cannot be more than the quantity harvested.', 400);
         $final = !array_key_exists('final', $body) || !empty($body['final']);
+        $this->harvestable($cropId, (string)$harvestDate);
         $storage = !empty($body['storage_location']) ? trim($body['storage_location']) : 'Warehouse';
 
         // Straight into a store?
@@ -159,8 +160,12 @@ class HarvestController extends BaseController {
 
         $stmt = $this->db->prepare("SELECT * FROM harvests WHERE id = ?");
         $stmt->execute([$id]);
-        if (!$stmt->fetch()) {
+        $old = $stmt->fetch();
+        if (!$old) {
             $this->sendError('NOT_FOUND', 'Harvest record not found.', 404);
+        }
+        if (array_key_exists('crop_id', $body) || array_key_exists('harvest_date', $body)) {
+            $this->harvestable((int)($body['crop_id'] ?? $old['crop_id']), (string)($body['harvest_date'] ?? $old['harvest_date']));
         }
 
         $fields = [];
@@ -182,6 +187,25 @@ class HarvestController extends BaseController {
         $stmt = $this->db->prepare("SELECT * FROM harvests WHERE id = ?");
         $stmt->execute([$id]);
         $this->sendSuccess($stmt->fetch());
+    }
+
+    /**
+     * Only a crop that was planted and is growing (or already harvested, for a late pick) can have a harvest, and not
+     * before it was planted or in the future: a Planned or Failed crop has no harvest (CropController::lifecycle).
+     */
+    private function harvestable(int $cropId, string $date): void {
+        $d = DateTime::createFromFormat('Y-m-d', $date);
+        if (!$d || $d->format('Y-m-d') !== $date) $this->sendError('VALIDATION_ERROR', 'The harvest date must be written as YYYY-MM-DD.', 400);
+        $c = $this->db->prepare('SELECT crop_name, status, planting_date FROM crops WHERE id = ?');
+        $c->execute([$cropId]);
+        $crop = $c->fetch();
+        if (!$crop) $this->sendError('NOT_FOUND', 'Crop not found.', 404);
+        if ($crop['status'] === 'planned') $this->sendError('VALIDATION_ERROR', "{$crop['crop_name']} is still Planned, so it cannot have a harvest. Mark it Growing once it is planted.", 400, ['field' => 'crop_id']);
+        if ($crop['status'] === 'failed') $this->sendError('VALIDATION_ERROR', "{$crop['crop_name']} is marked Failed, so it has no harvest. If part of it was harvested, change its status first.", 400, ['field' => 'crop_id']);
+        if ($date > date('Y-m-d')) $this->sendError('VALIDATION_ERROR', 'The harvest date is in the future.', 400, ['field' => 'harvest_date']);
+        if ($crop['planting_date'] && $date < $crop['planting_date']) {
+            $this->sendError('VALIDATION_ERROR', "The harvest date is before {$crop['crop_name']} was planted ({$crop['planting_date']}).", 400, ['field' => 'harvest_date']);
+        }
     }
 
     /** The crop's recorded yield is the sum of its harvests: keep it that way after an edit. */

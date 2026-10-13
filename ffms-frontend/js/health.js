@@ -43,7 +43,7 @@
             { name: "quantity_used", label: "Quantity used", type: "number", min: 0, hint: "In the unit shown for the medicine." },
             { name: "vet_name", label: "Vet", type: "text" },
             { name: "outcome", label: "Outcome", type: "select", default: "ongoing", options: [["ongoing", "Ongoing"], ["recovered", "Recovered"], ["chronic", "Chronic"], ["died", "Died (also record the death)"], ["culled", "Culled"]] },
-            { name: "follow_up_date", label: "Check again on", type: "date" },
+            { name: "follow_up_date", label: "Check again on", type: "date", showIf: { field: "outcome", notIn: ["died", "culled"] } },
             { name: "notes", label: "Notes", type: "text", wide: true }
         ],
         actions: [{
@@ -84,8 +84,8 @@
         ],
         fields: [
             { name: "event_date", label: "Date", type: "date", required: true },
-            { name: "cause", label: "Cause (deaths)", type: "select", list: "death_cause", empty: "Not applicable" },
-            { name: "birth_weight_kg", label: "Birth weight (kg)", type: "number", min: 0 },
+            { name: "cause", label: "Cause of death", type: "select", list: "death_cause", empty: "Not recorded", showIf: { field: "event_type", in: ["death"] } },
+            { name: "birth_weight_kg", label: "Birth weight (kg)", type: "number", min: 0, showIf: { field: "event_type", in: ["birth"] } },
             { name: "details", label: "Notes", type: "text", wide: true }
         ],
         tools: [

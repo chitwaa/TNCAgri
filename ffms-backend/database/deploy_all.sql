@@ -433,6 +433,8 @@ CREATE TABLE `crops` (
   `area_ha` decimal(10,2) DEFAULT NULL,
   `expected_harvest_date` date DEFAULT NULL,
   `actual_harvest_date` date DEFAULT NULL,
+  `failed_date` date DEFAULT NULL,
+  `failure_reason` varchar(60) DEFAULT NULL,
   `status` enum('planned','growing','harvested','failed') NOT NULL DEFAULT 'planned',
   `yield_kg` decimal(10,2) DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),

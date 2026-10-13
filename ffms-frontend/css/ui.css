@@ -1309,3 +1309,7 @@ path.lm-alert, path.lm-thirsty { animation: lmPulse 1.8s ease-in-out infinite; }
 .other-box .other-input { width: 100%; }
 .other-box .other-hint.is-match { color: var(--brand); font-weight: 600; }
 .search-bar .other-box, .sec-tools .other-box { display: none; }
+
+/* A form field that does not apply to the current choice (sections.js showIf, the crop form) */
+.form-group[hidden] { display: none !important; }
+.status-block[hidden] { display: none !important; }

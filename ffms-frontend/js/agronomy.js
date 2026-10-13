@@ -154,9 +154,9 @@
             { name: "quantity_sown", label: "Seeds sown", type: "number", step: "1", min: 1, required: true },
             { name: "germinated_qty", label: "Seedlings that came up", type: "number", step: "1", min: 0 },
             { name: "status", label: "Stage", type: "select", default: "sown", options: [["sown", "Sown"], ["hardening", "Hardening off"], ["transplanted", "Transplanted"], ["failed", "Failed"]] },
-            { name: "transplant_date", label: "Planted out on", type: "date" },
-            { name: "transplanted_qty", label: "Seedlings planted out", type: "number", step: "1", min: 0 },
-            { name: "field_id", label: "Planted into", type: "select", source: src.fields, empty: "Not yet" },
+            { name: "transplant_date", label: "Planted out on", type: "date", showIf: { field: "status", in: ["transplanted"] } },
+            { name: "transplanted_qty", label: "Seedlings planted out", type: "number", step: "1", min: 0, showIf: { field: "status", in: ["transplanted"] }, requiredIf: true },
+            { name: "field_id", label: "Planted into", type: "select", source: src.fields, empty: "Not recorded", showIf: { field: "status", in: ["transplanted"] } },
             { name: "notes", label: "Notes", type: "text", wide: true }
         ],
         actions: [{

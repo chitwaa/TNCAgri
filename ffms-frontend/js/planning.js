@@ -89,7 +89,7 @@
             { name: "field_id", label: "Field", type: "select", source: src.fields, required: true, createOnly: true, wide: true },
             { name: "season", label: "Season", type: "text", required: true, placeholder: "e.g. 2026/27 rainy" },
             { name: "planned_use", label: "Planned use", type: "select", list: "land_use", default: "crop", required: true },
-            { name: "planned_crop", label: "Crop (if any)", type: "text" },
+            { name: "planned_crop", label: "Crop or pasture grown", type: "text", showIf: { field: "planned_use", notIn: ["fallow", "livestock"] } },
             { name: "area_ha", label: "Area used (ha)", type: "number", min: 0 },
             { name: "status", label: "Status", type: "select", options: [["planned", "Planned"], ["active", "Active"], ["done", "Done"]], default: "planned" },
             { name: "notes", label: "Notes", type: "textarea" }
