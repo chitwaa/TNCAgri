@@ -568,14 +568,21 @@ a.dwx:hover { filter: brightness(1.05); }
 .followup-chip { border-radius: 999px; }
 .team-add { border-top: 1px solid var(--border); }
 .map-frame, .mp-map { border: 1px solid var(--border); border-radius: var(--radius); }
-.mp-results { border: 1px solid var(--border); border-radius: 4px; }
+.mp-results { border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); }
+.mp-result { color: var(--text); border-bottom-color: var(--border); }
+.mp-result:hover, .mp-result:focus { background: var(--fill); }
+.mp-result-empty { color: var(--muted); }
 .mp-modes .btn-secondary.active { background: var(--text); color: #fff !important; }
 
 /* Searchable select (from searchable-select.js) */
 .ss-input { border-radius: 4px; }
-.ss-list { border: 1px solid var(--border); border-radius: 4px; box-shadow: var(--shadow-md); }
+/* Theme colours throughout, so the list follows dark mode (style.css gave it a white background) */
+.ss-list { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 4px; box-shadow: var(--shadow-md); }
+.ss-item { color: var(--text); }
 .ss-item.is-active { background: var(--fill); }
 .ss-item.is-selected .ss-label { color: var(--brand-600); }
+.ss-meta, .ss-none .ss-label, .ss-empty { color: var(--muted); }
+.ss-caret { border-color: var(--muted); }
 
 /* 12 ── Command palette and responsive ─────────────────────────────── */
 .cmdk { position: fixed; inset: 0; z-index: 3000; display: none; align-items: flex-start; justify-content: center; padding: 12vh 16px 16px; background: rgba(43, 24, 15, 0.45); backdrop-filter: blur(3px); }
