@@ -1,0 +1,101 @@
+# Checks every change, and records each release of main as a GitHub deployment (the "Deployments" box on the repo page).
+#
+#   check   on pull requests and on main: every PHP file and every page script must at least parse.
+#   deploy  on main only, after check: the release shows up under Deployments as "tnc-agri" with a link to the site.
+#           Render deploys main itself (autoDeploy in render.yaml); this job waits until the live site is running
+#           the new commit, so a green tick means the release is really live.
+#
+# Optional settings (repo Settings > Secrets and variables > Actions):
+#   variable  SITE_URL               e.g. https://tnc-agri.onrender.com   (without it the job only records the release)
+#   secret    RENDER_DEPLOY_HOOK_URL Render > the service > Settings > Deploy Hook. Only needed if autoDeploy is turned
+#                                    off in Render; with both on, every merge would be deployed twice.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: PHP files parse
+        run: |
+          php --version | head -1
+          fail=0
+          while IFS= read -r f; do
+            out=$(php -l "$f" 2>&1) || { echo "$out"; fail=1; }
+          done < <(git ls-files '*.php')
+          [ "$fail" = 0 ] && echo "All $(git ls-files '*.php' | wc -l) PHP files parse."
+          exit $fail
+
+      - name: Page scripts parse
+        run: |
+          fail=0
+          while IFS= read -r f; do
+            node --check "$f" || fail=1
+          done < <(git ls-files 'ffms-frontend/js/*.js')
+          [ "$fail" = 0 ] && echo "All $(git ls-files 'ffms-frontend/js/*.js' | wc -l) page scripts parse."
+          exit $fail
+
+  deploy:
+    name: Deploy
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: tnc-agri
+      url: ${{ vars.SITE_URL }}
+    concurrency:
+      group: deploy-tnc-agri
+      cancel-in-progress: false
+    steps:
+      - name: Start the Render deploy (only when a deploy hook is set)
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "No RENDER_DEPLOY_HOOK_URL secret: Render deploys main on its own (autoDeploy)."
+          else
+            curl -fsS -X POST "$HOOK" > /dev/null && echo "Render deploy started."
+          fi
+
+      - name: Wait until the live site runs this commit
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          if [ -z "$SITE_URL" ]; then
+            echo "::notice::Set the SITE_URL repository variable to have this job wait for the live site."
+            exit 0
+          fi
+          want="${GITHUB_SHA:0:7}"
+          url="${SITE_URL%/}/projects/ffms-frontend/healthz.php?version=1"
+          echo "Waiting for $url to report commit $want (a free Render build takes a few minutes)."
+          # Up to 20 minutes: Render builds the image, then the free instance has to start
+          for i in $(seq 1 80); do
+            body=$(curl -fsS --max-time 20 "$url" 2>/dev/null || true)
+            if echo "$body" | grep -q "commit: $want"; then
+              echo "Live: commit $want is running."; exit 0
+            fi
+            if echo "$body" | grep -q '^ok' && ! echo "$body" | grep -q '^commit:'; then
+              echo "The site is up but does not report its commit (not on Render); counting it as live."; exit 0
+            fi
+            live=$(echo "$body" | sed -n 's/^commit: //p')
+            echo "[$i/80] ${live:+live: $live, }waiting for $want..."
+            sleep 15
+          done
+          echo "::error::The site did not start running $want within 20 minutes. Check the deploy log in Render."
+          exit 1

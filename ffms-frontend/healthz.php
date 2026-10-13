@@ -2,6 +2,7 @@
 // Liveness probe for the host (Render health check, uptime monitors).
 //   /healthz.php          always "ok" and touches no database, so the site counts as up as soon as Apache answers
 //   /healthz.php?db=1     also says whether the database is ready ("database: ready" / "database: not ready yet")
+//   /healthz.php?version=1  also says which commit is live ("commit: abc1234", on Render), so a deploy can wait for it
 // The detail views below stay OFF unless FFMS_DEBUG_TOKEN is set in the environment, and then they need ?token=<that value>:
 //   &log=1       start-up log of the built-in database, which settings are set, every process in the container
 //   &selftest=1  report of the QA self-test (docker/selftest.php) when the container was started with it switched on
@@ -11,7 +12,7 @@ echo "ok\n";
 
 $secret = (string)getenv('FFMS_DEBUG_TOKEN');
 $debug = $secret !== '' && isset($_GET['token']) && hash_equals($secret, (string)$_GET['token']);
-if ($debug && ($commit = getenv('RENDER_GIT_COMMIT'))) echo 'commit: ' . substr($commit, 0, 7) . "\n";
+if (($debug || isset($_GET['version'])) && ($commit = getenv('RENDER_GIT_COMMIT'))) echo 'commit: ' . substr($commit, 0, 7) . "\n";
 
 if (isset($_GET['db']) || ($debug && (isset($_GET['log']) || isset($_GET['selftest'])))) {
     try {
