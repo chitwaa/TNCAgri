@@ -1317,3 +1317,9 @@ path.lm-alert, path.lm-thirsty { animation: lmPulse 1.8s ease-in-out infinite; }
 /* Pest form: a name that belongs to the other side (animals / plants), with a button to switch */
 .field-hint.is-warn { color: var(--warn); }
 .link-btn { background: none; border: 0; padding: 0; color: var(--brand); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+
+/* Animal profile: the animal's details and the summary above its vaccination history */
+.animal-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px 16px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.animal-facts span { display: block; font-size: 0.74rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 2px; }
+.vac-summary { margin: 4px 0 10px; line-height: 1.6; }
+.summary-card.tone-warn .s-value { color: var(--warn); }

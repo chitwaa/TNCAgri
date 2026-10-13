@@ -141,10 +141,19 @@ CREATE TABLE `animal_vaccinations` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `animal_id` int(11) NOT NULL,
   `vaccine_name` varchar(150) NOT NULL,
+  `target_disease` varchar(150) DEFAULT NULL,
   `date` date NOT NULL,
+  `dose` varchar(80) DEFAULT NULL,
   `next_due_date` date DEFAULT NULL,
+  `notes` varchar(255) DEFAULT NULL,
+  `created_by` int(11) DEFAULT NULL,
+  `created_at` datetime DEFAULT NULL,
+  `updated_by` int(11) DEFAULT NULL,
+  `updated_at` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_vacc_dose` (`animal_id`,`vaccine_name`,`date`),
   KEY `animal_id` (`animal_id`),
+  KEY `idx_vacc_due` (`next_due_date`),
   CONSTRAINT `animal_vaccinations_ibfk_1` FOREIGN KEY (`animal_id`) REFERENCES `animals` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;

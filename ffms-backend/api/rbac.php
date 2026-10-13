@@ -71,7 +71,8 @@ class RBAC {
             'irrigation_systems'   => ['list' => self::ANY, 'get' => self::ANY, 'create' => self::OMAX, 'update' => self::OMAX, 'delete' => self::OX],
             'irrigation_schedules' => ['list' => self::ANY, 'create' => self::OMAX, 'delete' => self::OMX],
             'animals'              => ['list' => self::ANY, 'get' => self::ANY, 'create' => self::OMAX, 'update' => self::OMAX, 'delete' => self::OX],
-            'animal_vaccinations'  => ['create' => self::OMAX],
+            // Vaccination history: everyone on the farm can read it; field staff who treat animals record and correct it; only owners remove a record
+            'animal_vaccinations'  => ['list' => self::ANY, 'create' => self::OMAX, 'update' => self::OMAX, 'delete' => self::OX],
             'animal_weights'       => ['create' => self::OMAX],
             'animal_breeding'      => ['create' => self::OMAX],
             'pest_disease_reports' => ['list' => self::ANY, 'get' => self::ANY, 'insights' => self::ANY, 'create' => self::OMAX, 'update' => self::OMAX, 'delete' => self::OX],

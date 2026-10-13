@@ -96,6 +96,14 @@ Every pest and disease, in the guide and in the reports, is marked **plant** (cr
 - **Records and management information**: the report list, the follow-ups, and Trends & Costs can each be shown for plants, animals or both.
 - Upgrade a database with `php database/migrate_v17.php`: it marks existing guide entries and reports (an animal means animal), adds the missing entries, and moves stock plainly meant for livestock (a cattle dip) from chemicals to veterinary. Tests: `php tests/pest_hosts_test.php` (26 checks).
 
+## Vaccination history
+Each animal's **Profile** (Livestock → Profile) shows its details and its whole vaccination history, oldest dose first: vaccine or treatment, the disease it protects against, date given, dose, next dose, notes, and who recorded and who last corrected each record. Above it: how many doses, and what is due next (with overdue in red).
+- The animal list has a Vaccinations column; animals with no record show **None recorded**, and the list can show only those, or only animals with a dose due or overdue. Summary cards count both.
+- Managers and agronomists record and correct records; owners and administrators can also delete one entered by mistake. Every change goes to the audit trail with the old values.
+- Kept consistent by the API: a record stays with its animal, the same vaccine cannot be recorded twice on the same day (also a unique key in the database), a date cannot be in the future, before the animal was born or after it died or was sold, and the next dose must come after the dose.
+- Only the latest dose of each vaccine says when the next one is due, so alerts and the calendar no longer remind about a booster that was already given, nor about animals that were sold or died.
+- Upgrade a database with `php database/migrate_v18.php` (adds the new details to `animal_vaccinations` and fills in the target disease of existing records). Tests: `php tests/vaccination_history_test.php` (30 checks).
+
 ## Farm Advisor
 Explainable, rules-based advice (irrigation, weather alerts, spray windows, disease risk, stock run-out, harvest & storage) driven by your records and a free weather forecast (Open-Meteo, no API key). See **`FFMS_Advisor.md`**. Verify it with `php tests/advisor_eval.php` (46 scenarios, no database or network needed).
 

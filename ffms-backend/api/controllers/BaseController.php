@@ -10,6 +10,7 @@ require_once __DIR__ . '/../middleware.php';
 require_once __DIR__ . '/../scope.php';
 require_once __DIR__ . '/../services/MessageService.php';
 require_once __DIR__ . '/../services/OptionLists.php';
+require_once __DIR__ . '/../services/Vaccinations.php';
 
 /** Thrown instead of answering over HTTP when a controller is run "internally" (by the AI assistant). It is an Error, not an Exception, so a controller's own catch (Exception) around its transaction cannot swallow it and try to roll back a commit that already happened. */
 class InternalResult extends Error {

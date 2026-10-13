@@ -58,7 +58,7 @@ A role says *what kind of thing* you may do. Scope says *on which farms*.
 | Irrigation systems | V C E D | V C E D | V C E | V C E | V | V |
 | Irrigation schedules | V C D | V C D | V C D | V C | V | V |
 | Livestock | V C E D | V C E D | V C E | V C E | V | V |
-| Vaccinations | C | C | C | C | — | — |
+| Vaccinations (history) | V C U D | V C U D | V C U | V C U | V | V |
 | Animal weights | C | C | C | C | — | — |
 | Breeding | C | C | C | C | — | — |
 | Pest & disease | V C E D | V C E D | V C E | V C E | V | V |
@@ -167,7 +167,7 @@ Legend: ✅ built · 🟡 partly built (note says what's missing) · ❌ not bui
 |---|---|---|
 | Registration, breed, identification | ✅ | Tag number is the identifier |
 | Birth & death records | ✅ | **Animal health > Births & deaths**: a birth adds the newborn to the herd (litters supported, mother and father linked); a death or sale updates the animal's status; deleting a mistake restores it |
-| Vaccination schedules | ✅ | **New:** Health dialog; next-due dates now trigger alerts |
+| Vaccination schedules | ✅ | Each animal's profile shows its full vaccination history (vaccine, target disease, date, dose, next dose, notes, who recorded and corrected it), what is due next, and animals with none are flagged; next-due dates trigger alerts |
 | Disease & treatment records | ✅ | **Animal health > Treatments**: condition, drug, dose, route, vet, outcome and follow-up, with the milk / meat **withdrawal period** flagged; medicine is taken out of stock |
 | Feed management | ✅ | **Feed & Production > Feed given**; feed from stock is deducted with a stock movement |
 | Weight / growth monitoring | ✅ | **New:** weight history with gain per weighing |

@@ -67,7 +67,9 @@ PUT /crops/{id}   { status[planned|growing|harvested|failed], actual_harvest_dat
 ## 5. Livestock Management
 ```
 /animals            { farm_id, tag_number, species, breed, dob, sex, status[alive|sold|dead] }
-/animals/{id}/vaccinations { vaccine_name, date, next_due_date }
+/animals/{id}/vaccinations { vaccine_name, target_disease, date, dose, next_due_date, notes }   GET: the history (oldest first), schedule, summary
+/vaccinations/{id}   PUT: correct a record (it stays on its animal)   DELETE: owners and administrators
+GET /animals?vaccinated=none|due   animals with no vaccination, or with a dose due within 14 days
 /animals/{id}/weights       { date, weight_kg }
 /animals/{id}/breeding      { date, type, outcome }
 ```
