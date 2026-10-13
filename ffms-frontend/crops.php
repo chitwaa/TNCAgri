@@ -92,12 +92,7 @@
             <h4 class="form-section" style="margin-top:6px;">Record an activity</h4>
             <div class="form-row-2">
                 <div class="form-group"><label>Type *</label>
-                    <select id="actType" required>
-                        <option value="fertilizer">Fertilizer / manure</option>
-                        <option value="spray">Spraying (crop protection)</option>
-                        <option value="weeding">Weeding</option>
-                        <option value="other">Other</option>
-                    </select>
+                    <select id="actType" required></select>
                 </div>
                 <div class="form-group"><label>Date *</label><input type="date" id="actDate" required></div>
             </div>

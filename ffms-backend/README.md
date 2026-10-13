@@ -68,6 +68,13 @@ Set a farm's position on a map (Farms → Add/Edit → "Set on map"): search a p
 - **Tamper-evident audit trail**: each entry carries the hash of the one before it; Audit Log → Verify integrity shows whether any entry was changed or removed.
 - Upgrade an existing database with `php database/migrate_v14.php` (MariaDB or MySQL 8). Tests: `php tests/living_system_test.php` (44 checks).
 
+## Dropdown lists that grow
+Every dropdown with an **Other** choice (14 of them: crop activity, cost type, stock category, irrigation type, scouting finding and action, market type, livestock product, treatment route, cause of death, payment method, reminder kind, land use, post-harvest handling) is filled from the `dropdown_options` table, not from options written into the page. Choosing **Other** shows a box for a new name; once the record saves, the name is on that list for everyone. A name already on the list is reused instead of added again, whatever its letter case, spacing or punctuation ("Rain gun", "rain-gun", "RAIN GUN"), and typing a built-in name ("Drip") picks the built-in option. A record that fails to save adds nothing.
+- Backend: `api/services/OptionLists.php` (the lists, duplicate check, validation) used by every controller that stores one of these values; `GET /options` for the screens.
+- Screens: `js/option-lists.js`; a form field declares `list: "irrigation_type"` instead of fixed options.
+- **Dropdown Lists** (administrators): correct the spelling of an option someone added, or remove one that no record uses.
+- Upgrade a database with `php database/migrate_v15.php` (MariaDB or MySQL 8; turns those ENUM columns into text and seeds the built-in options). Tests: `php tests/dropdown_options_test.php` (29 checks).
+
 ## Farm Advisor
 Explainable, rules-based advice (irrigation, weather alerts, spray windows, disease risk, stock run-out, harvest & storage) driven by your records and a free weather forecast (Open-Meteo, no API key). See **`FFMS_Advisor.md`**. Verify it with `php tests/advisor_eval.php` (46 scenarios, no database or network needed).
 

@@ -18,7 +18,7 @@
         emptyHelp: "Walk the field, check about 20 plants at each stop, and record what you find. 20% of plants affected, or severity 4 and above, is flagged \"Act now\".",
         formHint: "Use \"Save & add another\" to enter several findings from the same walk without choosing the field again.",
         savedMessage: "Finding saved.",
-        filters: [{ name: "category", all: "All kinds", options: [["pest", "Pests"], ["disease", "Disease"], ["weed", "Weeds"], ["nutrient", "Nutrients"], ["water", "Water stress"], ["other", "Other"]] }],
+        filters: [{ name: "category", all: "All kinds", list: "scouting_category" }],
         summary: function (rows) {
             var week = new Date(); week.setDate(week.getDate() - 7); var since = week.toISOString().slice(0, 10);
             var recent = rows.filter(function (r) { return r.scout_date >= since; });
@@ -29,10 +29,10 @@
         columns: [
             { label: "When", render: function (r) { return f.sub(f.date(r.scout_date), r.sample_point); } },
             { label: "Field", render: function (r) { return f.sub(r.field_name, [r.crop_name, r.growth_stage].filter(Boolean).join(" · ")); } },
-            { label: "Finding", render: function (r) { return f.sub(r.finding, f.title(r.category)); } },
+            { label: "Finding", render: function (r) { return f.sub(r.finding, f.opt("scouting_category", r.category)); } },
             { label: "Plants affected", render: function (r) { return f.bar(r.incidence_pct, r.level === "act" ? "bad" : (r.level === "watch" ? "warn" : "")) + "<div class='cell-sub'>" + r.plants_affected + " of " + r.plants_checked + " · severity " + r.severity + "</div>"; } },
             { label: "Verdict", render: function (r) { return f.badge(LEVEL[r.level]); } },
-            { label: "Action", render: function (r) { return f.badge(f.title(r.action)); } }
+            { label: "Action", render: function (r) { return f.badge(f.opt("scouting_action", r.action)); } }
         ],
         fields: [
             { name: "field_id", label: "Field", type: "select", source: src.fields, required: true, createOnly: true, wide: true },
@@ -40,12 +40,12 @@
             { name: "scout_date", label: "Date", type: "date", required: true, default: S.today },
             { name: "growth_stage", label: "Growth stage", type: "text", placeholder: "e.g. flowering, 6 leaves" },
             { name: "sample_point", label: "Where in the field", type: "text", placeholder: "e.g. Point 3, north edge" },
-            { name: "category", label: "Kind of finding", type: "select", required: true, default: "pest", options: [["pest", "Pest"], ["disease", "Disease"], ["weed", "Weeds"], ["nutrient", "Nutrient problem"], ["water", "Water stress"], ["other", "Other"]] },
+            { name: "category", label: "Kind of finding", type: "select", required: true, default: "pest", list: "scouting_category" },
             { name: "finding", label: "What did you find?", type: "text", required: true, wide: true, placeholder: "e.g. Aphids on the growing tips" },
             { name: "plants_checked", label: "Plants checked", type: "number", step: "1", min: 1, required: true, default: 20 },
             { name: "plants_affected", label: "Plants affected", type: "number", step: "1", min: 0, default: 0 },
             { name: "severity", label: "How bad on the affected plants?", type: "select", options: SEV, default: "0" },
-            { name: "action", label: "What will you do?", type: "select", default: "monitor", options: [["none", "Nothing"], ["monitor", "Keep watching"], ["spray", "Spray"], ["remove", "Remove plants"], ["irrigate", "Irrigate"], ["fertilise", "Fertilise"], ["other", "Other"]] },
+            { name: "action", label: "What will you do?", type: "select", default: "monitor", list: "scouting_action" },
             { name: "notes", label: "Notes", type: "text", wide: true }
         ],
         actions: [{

@@ -36,7 +36,7 @@
     var production = {
         id: "production", title: "Production", resource: "livestock_production", endpoint: "/livestock-production", newLabel: "Log production", farmField: true,
         searchPlaceholder: "Search animal or group…", empty: "No production recorded yet.", emptyHelp: "Record milk, eggs and other produce as they come in.",
-        filters: [{ name: "product", all: "All products", options: [["milk", "Milk"], ["eggs", "Eggs"], ["meat", "Meat"], ["wool", "Wool"], ["other", "Other"]] }],
+        filters: [{ name: "product", all: "All products", list: "livestock_product" }],
         summary: function (rows) {
             var since = daysAgo(30), t = {};
             rows.filter(function (r) { return r.log_date >= since; }).forEach(function (r) { var k = r.product + "|" + r.unit; t[k] = (t[k] || 0) + Number(r.quantity); });
@@ -44,14 +44,14 @@
         },
         columns: [
             { label: "Date", render: function (r) { return f.date(r.log_date); } },
-            { label: "Product", render: function (r) { return f.badge(r.product); } },
+            { label: "Product", render: function (r) { return f.badge(f.opt("livestock_product", r.product)); } },
             { label: "From", render: function (r) { return r.tag_number ? f.sub("Animal " + r.tag_number, r.species) : f.txt(r.species || "Group"); } },
             { label: "Quantity", render: function (r) { return "<strong>" + f.num(r.quantity, 2) + "</strong> " + p.escHtml(r.unit); } },
             { label: "Notes", render: function (r) { return f.txt(r.notes); } }
         ],
         fields: [
             { name: "log_date", label: "Date", type: "date", required: true, default: S.today },
-            { name: "product", label: "Product", type: "select", options: [["milk", "Milk"], ["eggs", "Eggs"], ["meat", "Meat"], ["wool", "Wool"], ["other", "Other"]], default: "milk", required: true },
+            { name: "product", label: "Product", type: "select", list: "livestock_product", default: "milk", required: true },
             { name: "quantity", label: "Quantity", type: "number", required: true, min: 0 },
             { name: "unit", label: "Unit", type: "text", required: true, default: "litres", placeholder: "litres, eggs, kg" },
             { name: "animal_id", label: "One animal", type: "select", source: src.animals, empty: "A whole group" },

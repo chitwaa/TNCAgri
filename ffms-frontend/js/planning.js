@@ -42,7 +42,7 @@
         formHint: "Reminders show on the calendar and become alerts when they fall due.",
         filters: [
             { name: "status", all: "Open and done", options: [["open", "Open"], ["done", "Done"]] },
-            { name: "type", all: "All kinds", options: [["planting", "Planting"], ["fertilizer", "Fertiliser"], ["spray", "Spraying"], ["irrigation", "Irrigation"], ["vaccination", "Vaccination"], ["other", "Other"]] }
+            { name: "type", all: "All kinds", list: "reminder_type" }
         ],
         summary: function (rows) {
             var t = new Date().toISOString().slice(0, 10), open = rows.filter(function (r) { return r.status === "open"; });
@@ -52,13 +52,13 @@
         columns: [
             { label: "Due", render: function (r) { return "<strong>" + f.date(r.due_date) + "</strong>" + (r.status === "open" ? "<div class='cell-sub'>" + inDays(r.due_date) + "</div>" : ""); } },
             { label: "Reminder", render: function (r) { return f.sub(r.title, [r.crop_name, r.field_name].filter(Boolean).join(" · ")); } },
-            { label: "Kind", render: function (r) { return f.badge(f.title(r.type)); } },
+            { label: "Kind", render: function (r) { return f.badge(f.opt("reminder_type", r.type)); } },
             { label: "Repeats", render: function (r) { return r.repeat_days ? "Every " + r.repeat_days + " days" : "<span class='cell-sub'>Once</span>"; } },
             { label: "Status", render: function (r) { return f.badge(r.status); } }
         ],
         fields: [
             { name: "title", label: "What needs doing?", type: "text", required: true, wide: true, placeholder: "e.g. Spray tomatoes for blight" },
-            { name: "type", label: "Kind", type: "select", options: [["planting", "Planting"], ["fertilizer", "Fertiliser"], ["spray", "Spraying"], ["irrigation", "Irrigation"], ["vaccination", "Vaccination"], ["other", "Other"]], default: "other", required: true },
+            { name: "type", label: "Kind", type: "select", list: "reminder_type", default: "other", required: true },
             { name: "due_date", label: "Due date", type: "date", required: true },
             { name: "crop_id", label: "Crop", type: "select", source: src.crops, empty: "Any" },
             { name: "field_id", label: "Field", type: "select", source: src.fields, empty: "Any" },
@@ -80,7 +80,7 @@
         columns: [
             { label: "Field", render: function (r) { return f.sub(r.field_name, r.size_hectares ? f.num(r.size_hectares, 1) + " ha" : ""); } },
             { label: "Season", render: function (r) { return p.escHtml(r.season); } },
-            { label: "Planned use", render: function (r) { return f.sub(f.title(r.planned_use), r.planned_crop); } },
+            { label: "Planned use", render: function (r) { return f.sub(f.opt("land_use", r.planned_use), r.planned_crop); } },
             { label: "Area", render: function (r) { return r.area_ha != null ? f.num(r.area_ha, 1) + " ha" : "—"; } },
             { label: "Status", render: function (r) { return f.badge(r.status); } },
             { label: "Notes", render: function (r) { return f.txt(r.notes); } }
@@ -88,7 +88,7 @@
         fields: [
             { name: "field_id", label: "Field", type: "select", source: src.fields, required: true, createOnly: true, wide: true },
             { name: "season", label: "Season", type: "text", required: true, placeholder: "e.g. 2026/27 rainy" },
-            { name: "planned_use", label: "Planned use", type: "select", options: [["crop", "Crop"], ["pasture", "Pasture"], ["fallow", "Fallow (resting)"], ["livestock", "Livestock"], ["other", "Other"]], default: "crop", required: true },
+            { name: "planned_use", label: "Planned use", type: "select", list: "land_use", default: "crop", required: true },
             { name: "planned_crop", label: "Crop (if any)", type: "text" },
             { name: "area_ha", label: "Area used (ha)", type: "number", min: 0 },
             { name: "status", label: "Status", type: "select", options: [["planned", "Planned"], ["active", "Active"], ["done", "Done"]], default: "planned" },

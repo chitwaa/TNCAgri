@@ -193,7 +193,7 @@ class CropController extends BaseController {
         $body = $this->getJsonBody();
         $this->validateRequired($body, ['type', 'date']);
 
-        $type = in_array($body['type'], ['fertilizer', 'spray', 'weeding', 'other']) ? $body['type'] : 'other';
+        $type = $this->listValue($user, 'crop_activity_type', $body, 'type', 'other');
         $date = $body['date'];
         $notes = isset($body['notes']) && trim((string)$body['notes']) !== '' ? mb_substr(trim((string)$body['notes']), 0, 2000) : null;
         $itemId = !empty($body['item_id']) ? (int)$body['item_id'] : null;

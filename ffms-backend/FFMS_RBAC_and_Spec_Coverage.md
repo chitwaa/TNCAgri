@@ -83,6 +83,8 @@ A role says *what kind of thing* you may do. Scope says *on which farms*.
 | Account requests | V | — | — | — | — | — |
 | Audit log | V | — | — | — | — | — |
 | Database backup | download | — | — | — | — | — |
+| Dropdown options (read; add by choosing Other on a record they may save) | V | V | V | V | V | V |
+| Dropdown Lists (rename / remove options people added) | V U D | — | — | — | — | — |
 
 **Reports each role can run**
 
@@ -105,6 +107,7 @@ Design calls worth defending:
 - **Only owners and administrators delete.** Everyone else can add and edit but not destroy records.
 - **Only the farm's owner (or an admin) manages its team.** Managers can see who is on the team but not change it.
 - **Accountants** are read-only on operations and can't touch crops, livestock or labour records.
+- **Anyone who may save a record may add to its dropdown** (choosing Other), because the new option only exists once that record is saved; it needs no separate right. Correcting or removing options is left to administrators, since the lists are shared by every farm.
 
 ---
 

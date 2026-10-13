@@ -276,7 +276,7 @@
         ]);
         setHead(["Field", "Farm", "System", "Source", "Status", "Sessions", "Water (L)", "L / ha", "Cost"]);
         setBody(data.systems || [], function (r) {
-            return ["<strong>" + p.escHtml(r.field_name) + "</strong>", p.escHtml(r.farm_name), p.escHtml(r.type), p.escHtml(r.water_source || "—"),
+            return ["<strong>" + p.escHtml(r.field_name) + "</strong>", p.escHtml(r.farm_name), p.escHtml(FFMS.lists.label("irrigation_type", r.type)), p.escHtml(r.water_source || "—"),
                 p.statusBadge(r.status), r.sessions, parseFloat(r.water_liters).toLocaleString(),
                 r.liters_per_ha != null ? parseFloat(r.liters_per_ha).toLocaleString() : "—", p.fmtCurrency(r.cost)];
         }, "No irrigation systems found.");

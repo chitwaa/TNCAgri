@@ -37,7 +37,9 @@
     }
     function sub(main, second) { return "<strong>" + esc(main == null ? "—" : main) + "</strong>" + (second ? "<div class='cell-sub'>" + esc(second) + "</div>" : ""); }
     function title(s) { return String(s || "").replace(/_/g, " ").replace(/^./, function (c) { return c.toUpperCase(); }); }
-    var fmt = { badge: badge, money: money, num: num, date: date, txt: txt, bar: bar, sub: sub, title: title };
+    /** The label of a stored value from a list people can add to (FFMS.lists). */
+    function opt(list, v) { return FFMS.lists ? FFMS.lists.label(list, v) : title(v); }
+    var fmt = { badge: badge, money: money, num: num, date: date, txt: txt, bar: bar, sub: sub, title: title, opt: opt };
 
     function today() { return new Date().toISOString().slice(0, 10); }
     function toast(msg, type) { var el = document.getElementById("pageAlert"); if (el) p.showAlert("pageAlert", msg, type); }
@@ -104,6 +106,13 @@
             sel.innerHTML = empty + list.map(function (o) { return "<option value='" + esc(o[0]) + "'>" + esc(o[1]) + "</option>"; }).join("");
             if (current != null && current !== "") sel.value = String(current);
             else if (f.default != null) sel.value = String(typeof f.default === "function" ? f.default() : f.default);
+        }
+        if (f.list && FFMS.lists) {
+            // A list people can add to: filled from the server, with "Other" and a box for a new name
+            return FFMS.lists.ready().then(function () {
+                var sel = document.getElementById("sf_" + f.name);
+                if (sel) FFMS.lists.setup(sel, f.list, { empty: f.required ? null : (f.empty || "None"), current: current, default: typeof f.default === "function" ? f.default() : f.default });
+            });
         }
         if (f.options) { fill(f.options); return Promise.resolve(); }
         if (f.source) {
@@ -197,19 +206,28 @@
         fresh.querySelector("#secCancel").addEventListener("click", m.close);
         fresh.addEventListener("submit", function (e) {
             e.preventDefault();
-            var out = {}, bad = null;
+            var out = {}, bad = null, problem = null, added = false;
             o.fields.forEach(function (f) {
                 var el = document.getElementById("sf_" + f.name);
                 if (!el || el.disabled) return;
                 var v = el.value.trim();
                 if (f.required && v === "" && !bad) bad = f.label;
+                if (f.list && FFMS.lists) {
+                    problem = problem || FFMS.lists.problem(el);
+                    var lv = FFMS.lists.values(el, f.name);
+                    if (lv[f.name + "_other"]) added = true;
+                    Object.assign(out, lv);
+                    return;
+                }
                 out[f.name] = v === "" ? null : (f.type === "number" ? parseFloat(v) : (f.type === "select" && /^\d+$/.test(v) ? parseInt(v, 10) : v));
             });
             if (bad) { toast(bad + " is required.", "error"); return; }
+            if (problem) { toast(problem, "error"); return; }
             var btn = fresh.querySelector("#secSave");
             btn.disabled = true;
             var again = !!(o.another && e.submitter && e.submitter.id === "secAgain");
             Promise.resolve(o.onSubmit(out)).then(function () {
+                if (added && FFMS.lists) FFMS.lists.refresh();      // the new name is on the list now: offer it everywhere on the page
                 if (!again) { m.close(); return; }
                 var keep = {}; (o.keep || []).forEach(function (k) { keep[k] = out[k]; });
                 openForm(Object.assign({}, o, { values: keep }));
@@ -241,7 +259,8 @@
         var filterEls = {};
         (cfg.filters || []).forEach(function (f) {
             var s = document.createElement("select");
-            s.innerHTML = "<option value=''>" + esc(f.all) + "</option>" + f.options.map(function (o) { return "<option value='" + esc(o[0]) + "'>" + esc(o[1]) + "</option>"; }).join("");
+            if (f.list && FFMS.lists) { s.innerHTML = "<option value=''>" + esc(f.all) + "</option>"; FFMS.lists.filter(s, f.list, f.all); }
+            else s.innerHTML = "<option value=''>" + esc(f.all) + "</option>" + f.options.map(function (o) { return "<option value='" + esc(o[0]) + "'>" + esc(o[1]) + "</option>"; }).join("");
             s.addEventListener("change", load);
             tools.appendChild(s); filterEls[f.name] = s;
         });
@@ -305,7 +324,8 @@
         }
 
         function load() {
-            return api.get(cfg.endpoint + query()).then(function (data) {
+            return Promise.all([api.get(cfg.endpoint + query()), FFMS.lists ? FFMS.lists.ready() : null]).then(function (res) {
+                var data = res[0];
                 lastData = data;
                 rows = cfg.pick ? cfg.pick(data) : (Array.isArray(data) ? data : []);
                 render();

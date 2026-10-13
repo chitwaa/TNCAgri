@@ -64,15 +64,7 @@
                 </div>
             </div>
             <div class="form-group"><label>Cost type <span class="hint-inline">(for spending)</span></label>
-                <select id="txCostType">
-                    <option value="">Not classified</option>
-                    <option value="production">Production</option>
-                    <option value="input">Inputs (seed, fertiliser, chemicals, feed)</option>
-                    <option value="labour">Labour</option>
-                    <option value="fuel">Fuel</option>
-                    <option value="equipment">Equipment and repairs</option>
-                    <option value="other">Other</option>
-                </select>
+                <select id="txCostType"></select>
                 <small class="field-hint">Used by budgets and cost reports.</small>
             </div>
             <div class="form-row-2">

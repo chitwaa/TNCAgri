@@ -1302,3 +1302,10 @@ path.lm-alert, path.lm-thirsty { animation: lmPulse 1.8s ease-in-out infinite; }
     table.data-table.rt td.rt-long > * { text-align: left; }
 }
 @media (max-width: 1024px) { .ready-strip .pa-list { max-height: none; overflow: visible; } }
+
+/* Dropdowns people can add to: the "new name" box under a dropdown when "Other" is chosen (js/option-lists.js) */
+.other-box { margin-top: 8px; }
+.other-box[hidden] { display: none; }
+.other-box .other-input { width: 100%; }
+.other-box .other-hint.is-match { color: var(--brand); font-weight: 600; }
+.search-bar .other-box, .sec-tools .other-box { display: none; }

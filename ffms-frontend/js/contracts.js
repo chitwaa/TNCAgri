@@ -48,17 +48,17 @@
     var destinations = {
         id: "markets", title: "Market destinations", resource: "market_destinations", endpoint: "/market-destinations", newLabel: "Add destination", farmField: true,
         searchPlaceholder: "Search markets…", empty: "No destinations yet.", emptyHelp: "List where your produce is sold, so dispatches and prices can point to them.",
-        filters: [{ name: "type", all: "All types", options: [["local_market", "Local market"], ["wholesaler", "Wholesaler"], ["retailer", "Retailer"], ["processor", "Processor"], ["export", "Export"], ["other", "Other"]] }],
+        filters: [{ name: "type", all: "All types", list: "market_type" }],
         columns: [
             { label: "Destination", render: function (r) { return f.sub(r.name, r.location); } },
-            { label: "Type", render: function (r) { return f.badge(f.title(r.type)); } },
+            { label: "Type", render: function (r) { return f.badge(f.opt("market_type", r.type)); } },
             { label: "Distance", render: function (r) { return r.distance_km != null ? f.num(r.distance_km, 1) + " km" : "—"; } },
             { label: "Transport / kg", align: "right", render: function (r) { return f.money(r.transport_cost_per_kg); } },
             { label: "Notes", render: function (r) { return f.txt(r.notes); } }
         ],
         fields: [
             { name: "name", label: "Name", type: "text", required: true },
-            { name: "type", label: "Type", type: "select", options: [["local_market", "Local market"], ["wholesaler", "Wholesaler"], ["retailer", "Retailer"], ["processor", "Processor"], ["export", "Export"], ["other", "Other"]], default: "local_market", required: true },
+            { name: "type", label: "Type", type: "select", list: "market_type", default: "local_market", required: true },
             { name: "location", label: "Location", type: "text" },
             { name: "distance_km", label: "Distance from the farm (km)", type: "number", min: 0, step: "0.1" },
             { name: "transport_cost_per_kg", label: "Transport cost per kg", type: "number", min: 0 },

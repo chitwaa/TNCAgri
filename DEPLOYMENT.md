@@ -60,8 +60,10 @@ If you leave `DEMO_PASSWORD` empty or too weak, the container makes up a passwor
   morning summary), set `AUTOPILOT_TOKEN` to a long random value and have a free scheduler (cron-job.org) call
   `https://<your-app>/projects/ffms-backend/api/autopilot/cron?token=<the token>` every hour.
 - **Clock**: the app works in Zambia time (`APP_TIMEZONE`, default `Africa/Lusaka`) and sets the database session to the same.
-- **Upgrading an existing hosted database** (Aiven): run `php ffms-backend/database/migrate_v14.php` with the same `DB_*`
-  settings; it checks the schema first, works on MySQL 8, and seals the existing audit entries into the hash chain.
+- **Upgrading an existing hosted database** (Aiven): run `php ffms-backend/database/migrate_v14.php` and then
+  `php ffms-backend/database/migrate_v15.php` with the same `DB_*` settings. Both check the schema first, work on MySQL 8
+  and are safe to run again; v14 seals the existing audit entries into the hash chain, v15 adds the dropdown lists that
+  grow when people choose "Other".
 
 ## Checking a deployment
 - `/projects/ffms-frontend/healthz.php?db=1` says `ok` and whether the database is `ready` (public, reveals nothing else).

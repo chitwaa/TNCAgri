@@ -166,6 +166,17 @@ Each returns a summarized JSON the frontend renders as a table/chart — no new 
 ## 21. Security & User Management
 Covered under Auth & Users above, plus role-based access — see the Security Spec doc for the middleware contract.
 
+## Dropdown lists that grow ("Other")
+```
+GET    /options              every list: { list_key: { noun, options: [{ id, value, label, builtin }] } }   (?usage=1: + used, administrators)
+PUT    /options/{id}         { label }   administrator: correct the spelling of an option people added
+DELETE /options/{id}         administrator: remove an option people added that no record uses
+```
+A record field backed by a list (e.g. `type` on `/irrigation-systems`) takes an option's `value`. To add a new option,
+send `"type": "other", "type_other": "Centre pivot"`: the record is saved with the new option, and the option joins the
+list for everyone. A name already on the list (any case or spelling) is reused. A value that is not on the list is
+refused with 400. Plain `"other"` without a name is still accepted.
+
 ---
 
 ## Build order recommendation (so frontend isn't blocked)
