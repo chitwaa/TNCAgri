@@ -238,6 +238,12 @@ try {
         if ($method === 'GET') (new LivestockController())->getAnimal($id);
         elseif ($method === 'PUT' || $method === 'PATCH') (new LivestockController())->updateAnimal($id);
         elseif ($method === 'DELETE') (new LivestockController())->deleteAnimal($id);
+    } elseif (preg_match('#^/animals/(\d+)/vaccinations$#', $path, $m) && $method === 'GET') {
+        (new LivestockController())->listVaccinations((int)$m[1]);
+    } elseif (preg_match('#^/vaccinations/(\d+)$#', $path, $m) && ($method === 'PUT' || $method === 'PATCH')) {
+        (new LivestockController())->updateVaccination((int)$m[1]);
+    } elseif (preg_match('#^/vaccinations/(\d+)$#', $path, $m) && $method === 'DELETE') {
+        (new LivestockController())->deleteVaccination((int)$m[1]);
     } elseif (preg_match('#^/animals/(\d+)/vaccinations$#', $path, $m) && $method === 'POST') {
         (new LivestockController())->addVaccination((int)$m[1]);
     } elseif (preg_match('#^/animals/(\d+)/weights$#', $path, $m) && $method === 'POST') {

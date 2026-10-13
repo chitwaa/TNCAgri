@@ -6,6 +6,8 @@
     <div class="summary-card"><div class="s-label">Total Animals</div><div class="s-value" id="sumTotal">—</div></div>
     <div class="summary-card"><div class="s-label">Alive</div><div class="s-value" id="sumAlive">—</div></div>
     <div class="summary-card"><div class="s-label">Sold</div><div class="s-value" id="sumSold">—</div></div>
+    <div class="summary-card tone-bad" id="sumNoVacCard"><div class="s-label">Alive, never vaccinated</div><div class="s-value" id="sumNoVac">—</div></div>
+    <div class="summary-card" id="sumDueCard"><div class="s-label">Vaccination due (14 days)</div><div class="s-value" id="sumDue">—</div></div>
 </div>
 
 
@@ -23,15 +25,20 @@
         <option value="sold">Sold</option>
         <option value="dead">Dead</option>
     </select>
+    <select id="animalVacc" aria-label="Vaccinations">
+        <option value="">Any vaccination record</option>
+        <option value="none">No vaccinations recorded</option>
+        <option value="due">Dose due or overdue</option>
+    </select>
 </div>
 
 <div class="table-wrap">
     <table class="data-table">
         <thead><tr>
             <th>Tag</th><th>Species</th><th>Breed</th><th>Sex</th><th>DOB</th>
-            <th>Farm</th><th>Latest Weight</th><th>Status</th><th>Actions</th>
+            <th>Farm</th><th>Latest Weight</th><th>Vaccinations</th><th>Status</th><th>Actions</th>
         </tr></thead>
-        <tbody id="animalsBody"><tr><td colspan="9" class="state-loading">Loading animals…</td></tr></tbody>
+        <tbody id="animalsBody"><tr><td colspan="10" class="state-loading">Loading animals…</td></tr></tbody>
     </table>
 </div>
 
@@ -86,21 +93,33 @@
     </div>
 </div>
 
-<!-- Animal health & growth: vaccinations, weight, breeding -->
+<!-- Animal profile: details, vaccination history, weight, breeding -->
 <div class="modal-overlay" id="healthModal">
     <div class="modal modal-wide">
-        <div class="modal-header"><h3 id="healthModalTitle">Health &amp; growth</h3><button class="modal-close" data-close="healthModal">&times;</button></div>
+        <div class="modal-header"><h3 id="healthModalTitle">Animal profile</h3><button class="modal-close" data-close="healthModal">&times;</button></div>
+        <div class="animal-facts" id="animalFacts"></div>
 
-        <h4 class="form-section" style="margin-top:0;border-top:none;padding-top:0;">Vaccinations</h4>
+        <h4 class="form-section" style="margin-top:12px;">Vaccination history</h4>
+        <div id="vacSummary" class="vac-summary"></div>
         <div id="vacList"></div>
         <form id="vacForm" class="sub-form" data-can="animal_vaccinations:create">
+            <input type="hidden" id="vacId">
+            <h4 class="form-section" style="margin-top:6px;" id="vacFormTitle">Record a vaccination</h4>
             <div class="form-row-2">
-                <div class="form-group"><label>Vaccine / treatment *</label><input type="text" id="vacName" required placeholder="e.g. Anthrax, Newcastle, deworming"></div>
-                <div class="form-group"><label>Date given *</label><input type="date" id="vacDate" required></div>
+                <div class="form-group"><label for="vacName">Vaccine / treatment *</label><input type="text" id="vacName" required maxlength="150" list="vacNames" autocomplete="off" placeholder="e.g. FMD vaccine, Albendazole"><datalist id="vacNames"></datalist></div>
+                <div class="form-group"><label for="vacDisease">Protects against</label><input type="text" id="vacDisease" maxlength="150" list="vacDiseases" autocomplete="off" placeholder="e.g. Foot and mouth disease"><datalist id="vacDiseases"></datalist></div>
             </div>
             <div class="form-row-2">
-                <div class="form-group"><label>Next due <span class="hint-inline">(triggers an alert)</span></label><input type="date" id="vacNext"></div>
-                <div class="form-group" style="align-self:end;"><button type="submit" class="btn-primary" style="width:100%;">Add record</button></div>
+                <div class="form-group"><label for="vacDate">Date given *</label><input type="date" id="vacDate" required></div>
+                <div class="form-group"><label for="vacDose">Dose</label><input type="text" id="vacDose" maxlength="80" placeholder="e.g. 2 ml under the skin"></div>
+            </div>
+            <div class="form-row-2">
+                <div class="form-group"><label for="vacNext">Next dose due <span class="hint-inline">(triggers an alert)</span></label><input type="date" id="vacNext"></div>
+                <div class="form-group"><label for="vacNotes">Notes</label><input type="text" id="vacNotes" maxlength="255" placeholder="Batch number, who gave it, reaction"></div>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn-secondary" id="vacCancelEdit" hidden>Cancel edit</button>
+                <button type="submit" class="btn-primary" id="vacSubmit">Add record</button>
             </div>
         </form>
 

@@ -137,7 +137,7 @@ class NotificationController extends BaseController {
                     SELECT v.vaccine_name, v.next_due_date, a.tag_number
                     FROM animal_vaccinations v
                     JOIN animals a ON v.animal_id = a.id
-                    WHERE v.next_due_date IS NOT NULL
+                    WHERE v.next_due_date IS NOT NULL AND a.status = 'alive' AND " . Vaccinations::LATEST . "
                       AND v.next_due_date <= DATE_ADD(CURDATE(), INTERVAL 7 DAY)
                       AND v.next_due_date >= DATE_SUB(CURDATE(), INTERVAL 3 DAY)
                       AND " . $this->scopeWhere($user, 'a.farm_id'))->fetchAll();

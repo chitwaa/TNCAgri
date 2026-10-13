@@ -1104,7 +1104,7 @@ class ExtraController extends BaseController {
                   WHERE c.status = 'planned' AND " . $q('f.farm_id') . ' AND ' . $range('c.planting_date'), 'planting', 'Planting');
             $add("SELECT v.next_due_date AS d, CONCAT('Vaccination: ', v.vaccine_name) AS title, CONCAT('Animal ', a.tag_number) AS detail, fm.name AS farm_name
                   FROM animal_vaccinations v JOIN animals a ON a.id = v.animal_id JOIN farms fm ON fm.id = a.farm_id
-                  WHERE " . $q('a.farm_id') . ' AND ' . $range('v.next_due_date'), 'vaccination', 'Vaccination');
+                  WHERE a.status = 'alive' AND " . Vaccinations::LATEST . " AND " . $q('a.farm_id') . ' AND ' . $range('v.next_due_date'), 'vaccination', 'Vaccination');
             $add("SELECT m.next_due_date AS d, CONCAT('Service: ', e.name) AS title, e.type AS detail, fm.name AS farm_name
                   FROM equipment_maintenance m JOIN equipment e ON e.id = m.equipment_id JOIN farms fm ON fm.id = e.farm_id
                   WHERE " . $q('e.farm_id') . ' AND ' . $range('m.next_due_date'), 'maintenance', 'Maintenance');
