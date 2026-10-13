@@ -151,7 +151,13 @@ class FinanceController extends BaseController {
 
     /** Structured cost type, used by budgets and cost reports. Only spending has one; people can add types (OptionLists). */
     private function costType(array $user, array $body, string $type): ?string {
-        if ($type !== 'expense') return null;
+        if ($type !== 'expense') {
+            // Income has no cost type: refuse one rather than store a contradiction (the form hides it for income)
+            foreach (['cost_type', 'cost_type_other'] as $k) {
+                if (isset($body[$k]) && trim((string)$body[$k]) !== '') $this->sendError('VALIDATION_ERROR', 'A cost type only applies to spending, not to income.', 400, ['field' => 'cost_type']);
+            }
+            return null;
+        }
         return $this->listValue($user, 'cost_type', $body, 'cost_type', null);
     }
 

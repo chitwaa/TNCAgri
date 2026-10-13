@@ -50,7 +50,7 @@ $today = date('Y-m-d');
 try {
     // ── The lists the screens read ───────────────────────────────────────────
     [$ok, $lists] = call($worker, 'OptionsController', 'index');
-    check('every role can read the lists, one per "Other" dropdown (14)', $ok && count($lists) === count(OptionLists::LISTS) && count($lists) === 14, $ok ? '' : (string)$lists);
+    check('every role can read the lists, one per "Other" dropdown (' . count(OptionLists::LISTS) . ')', $ok && count($lists) === count(OptionLists::LISTS) && count($lists) >= 15, $ok ? '' : (string)$lists);
     check('... built-in options come from the database, in their usual order', $ok && array_column($lists['irrigation_type']['options'], 'value') === ['drip', 'sprinkler', 'flood'], json_encode($lists['irrigation_type'] ?? null));
 
     // ── Adding by choosing "Other" ───────────────────────────────────────────
@@ -89,7 +89,7 @@ try {
     [$ok, $t] = call($owner, 'FinanceController', 'createTransaction', ['farm_id' => $farmId, 'type' => 'expense', 'category' => 'transport', 'cost_type' => 'other', 'cost_type_other' => 'zz Transport', 'amount' => 50, 'date' => $today]);
     check('finance: a new cost type', $ok && $t['cost_type'] === 'zz_transport', json_encode($t));
     [$ok, $t2] = call($owner, 'FinanceController', 'createTransaction', ['farm_id' => $farmId, 'type' => 'income', 'category' => 'crop_sales', 'cost_type' => 'other', 'cost_type_other' => 'zz Ignored', 'amount' => 50, 'date' => $today]);
-    check('... income has no cost type, so nothing is added', $ok && $t2['cost_type'] === null && opts('cost_type', 'zz_ignored') === 0, json_encode($t2));
+    check('... income has no cost type: refused, and nothing is added', !$ok && opts('cost_type', 'zz_ignored') === 0, (string)$t2);
     [$ok, $i] = call($manager, 'InventoryController', 'createItem', ['farm_id' => $farmId, 'item_name' => 'zz crates', 'category' => 'other', 'category_other' => 'zz Packaging', 'unit' => 'pcs']);
     check('stock: a new category', $ok && $i['category'] === 'zz_packaging', json_encode($i));
     $db->prepare("INSERT INTO crops (field_id, crop_name, planting_date, status) VALUES (?, 'zz Maize', CURDATE(), 'growing')")->execute([$fieldId]);

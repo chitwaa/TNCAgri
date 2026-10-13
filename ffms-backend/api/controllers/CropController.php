@@ -35,7 +35,9 @@ class CropController extends BaseController {
         }
 
         $sql = "
-            SELECT c.*, f.name as field_name, f.size_hectares, f.soil_type, fm.name as farm_name, fm.id as farm_id
+            SELECT c.*, f.name as field_name, f.size_hectares, f.soil_type, fm.name as farm_name, fm.id as farm_id,
+                   (SELECT COUNT(*) FROM harvests h WHERE h.crop_id = c.id) AS harvest_count,
+                   (SELECT COALESCE(SUM(h.quantity_kg), 0) FROM harvests h WHERE h.crop_id = c.id) AS harvested_kg
             FROM crops c
             JOIN fields f ON c.field_id = f.id
             JOIN farms fm ON f.farm_id = fm.id
@@ -93,17 +95,19 @@ class CropController extends BaseController {
         $this->guard($user, 'field', $fieldId);
         $cropName = trim($body['crop_name']);
         $variety = !empty($body['variety']) ? trim($body['variety']) : null;
-        $plantingDate = !empty($body['planting_date']) ? $body['planting_date'] : null;
         $density = !empty($body['planting_density']) ? $body['planting_density'] : null;
         $areaHa = $this->cropArea($body['area_ha'] ?? null, $fieldId);
-        $expectedHarvest = !empty($body['expected_harvest_date']) ? $body['expected_harvest_date'] : null;
-        $status = in_array($body['status'] ?? '', ['planned', 'growing', 'harvested', 'failed']) ? $body['status'] : 'planned';
+        $c = ['status' => $body['status'] ?? 'planned'];
+        foreach (self::LIFECYCLE_FIELDS as $f) $c[$f] = $body[$f] ?? null;
+        $c = $this->lifecycle($user, $c, $body, 0, 0.0);
 
         $stmt = $this->db->prepare("
-            INSERT INTO crops (field_id, crop_name, variety, planting_date, planting_density, area_ha, expected_harvest_date, status, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
+            INSERT INTO crops (field_id, crop_name, variety, planting_date, planting_density, area_ha, expected_harvest_date, status,
+                               actual_harvest_date, yield_kg, failed_date, failure_reason, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
         ");
-        $stmt->execute([$fieldId, $cropName, $variety, $plantingDate, $density, $areaHa, $expectedHarvest, $status]);
+        $stmt->execute([$fieldId, $cropName, $variety, $c['planting_date'], $density, $areaHa, $c['expected_harvest_date'], $c['status'],
+                        $c['actual_harvest_date'], $c['yield_kg'], $c['failed_date'], $c['failure_reason']]);
         $cropId = (int)$this->db->lastInsertId();
 
         Middleware::logAudit($user['id'], 'CROP_CREATE', $cropId, "Planted crop {$cropName} on Field ID {$fieldId}");
@@ -140,26 +144,129 @@ class CropController extends BaseController {
         if ((int)$fieldId !== (int)$existing['field_id']) { $this->guard($user, 'field', (int)$fieldId); }
         $cropName = $body['crop_name'] ?? $existing['crop_name'];
         $variety = array_key_exists('variety', $body) ? (!empty($body['variety']) ? $body['variety'] : null) : $existing['variety'];
-        $plantingDate = array_key_exists('planting_date', $body) ? $body['planting_date'] : $existing['planting_date'];
         $density = array_key_exists('planting_density', $body) ? $body['planting_density'] : $existing['planting_density'];
         $areaHa = array_key_exists('area_ha', $body) ? $this->cropArea($body['area_ha'], (int)$fieldId) : $existing['area_ha'];
-        $expectedHarvest = array_key_exists('expected_harvest_date', $body) ? $body['expected_harvest_date'] : $existing['expected_harvest_date'];
-        $status = isset($body['status']) && in_array($body['status'], ['planned', 'growing', 'harvested', 'failed']) ? $body['status'] : $existing['status'];
-        $actualHarvest = array_key_exists('actual_harvest_date', $body) ? (!empty($body['actual_harvest_date']) ? $body['actual_harvest_date'] : null) : $existing['actual_harvest_date'];
-        $yieldKg = isset($body['yield_kg']) ? (float)$body['yield_kg'] : $existing['yield_kg'];
+
+        // The crop as it will be after this change, checked against what its status allows
+        $c = ['status' => $body['status'] ?? $existing['status']];
+        foreach (self::LIFECYCLE_FIELDS as $f) $c[$f] = array_key_exists($f, $body) ? $body[$f] : $existing[$f];
+        $h = $this->db->prepare('SELECT COUNT(*) AS n, COALESCE(SUM(quantity_kg), 0) AS kg FROM harvests WHERE crop_id = ?');
+        $h->execute([$id]);
+        $picked = $h->fetch();
+        $c = $this->lifecycle($user, $c, $body, (int)$picked['n'], (float)$picked['kg']);
 
         $stmt = $this->db->prepare("
-            UPDATE crops SET 
-                field_id = ?, crop_name = ?, variety = ?, planting_date = ?, 
-                planting_density = ?, area_ha = ?, expected_harvest_date = ?, status = ?, 
-                actual_harvest_date = ?, yield_kg = ?
+            UPDATE crops SET
+                field_id = ?, crop_name = ?, variety = ?, planting_date = ?,
+                planting_density = ?, area_ha = ?, expected_harvest_date = ?, status = ?,
+                actual_harvest_date = ?, yield_kg = ?, failed_date = ?, failure_reason = ?
             WHERE id = ?
         ");
-        $stmt->execute([$fieldId, $cropName, $variety, $plantingDate, $density, $areaHa, $expectedHarvest, $status, $actualHarvest, $yieldKg, $id]);
+        $stmt->execute([$fieldId, $cropName, $variety, $c['planting_date'], $density, $areaHa, $c['expected_harvest_date'], $c['status'],
+                        $c['actual_harvest_date'], $c['yield_kg'], $c['failed_date'], $c['failure_reason'], $id]);
+        if ($c['status'] !== $existing['status']) {
+            Middleware::logAudit($user['id'], 'CROP_STATUS', $id, "{$cropName}: {$existing['status']} -> {$c['status']}" . ($c['status'] === 'failed' ? " ({$c['failure_reason']})" : ''));
+        }
 
         $stmt = $this->db->prepare("SELECT * FROM crops WHERE id = ?");
         $stmt->execute([$id]);
         $this->sendSuccess($stmt->fetch());
+    }
+
+    /** The details whose meaning depends on the crop's status. */
+    private const LIFECYCLE_FIELDS = ['planting_date', 'expected_harvest_date', 'actual_harvest_date', 'yield_kg', 'failed_date', 'failure_reason'];
+    private const STATUS_LABEL = ['planned' => 'Planned', 'growing' => 'Growing', 'harvested' => 'Harvested', 'failed' => 'Failed'];
+
+    /**
+     * A crop's status decides which of its details apply. The form (js/crops.js) shows only those, but the rules are
+     * enforced here, so a request that skips the form cannot store a contradiction:
+     *   Planned    not planted yet: the planting date is the plan (any date); no harvest, yield or failure.
+     *   Growing    planted (date required, not in the future); no harvest date or failure. The yield is not typed in:
+     *              it is the sum of any picks recorded under Harvest (a crop picked weekly stays Growing until the last pick).
+     *   Harvested  planted; harvest date and yield required (the yield is the sum of the harvest records when there are any).
+     *   Failed     planted; the date it failed and why are required; no harvest date, no yield, and no harvest records.
+     * A detail that does not apply to the status is refused when the request sends it, and cleared when it is only left
+     * over from the crop's earlier status. Returns the crop as it may be saved.
+     *   $c  status + LIFECYCLE_FIELDS as they will be;  $sent  the request body;  $harvests, $kg  its harvest records
+     */
+    private function lifecycle(array $user, array $c, array $sent, int $harvests, float $kg): array {
+        $status = $c['status'];
+        if (!isset(self::STATUS_LABEL[$status])) $this->sendError('VALIDATION_ERROR', 'Status must be Planned, Growing, Harvested or Failed.', 400, ['field' => 'status']);
+        $label = self::STATUS_LABEL[$status];
+        $today = date('Y-m-d');
+        $given = function (string $f) use ($sent): bool { return array_key_exists($f, $sent) && $sent[$f] !== null && trim((string)$sent[$f]) !== ''; };
+        $refuse = function (string $msg, string $field): void { $this->sendError('VALIDATION_ERROR', $msg, 400, ['field' => $field]); };
+        foreach (['planting_date', 'expected_harvest_date', 'actual_harvest_date', 'failed_date'] as $f) {
+            $v = $c[$f] === null ? '' : trim((string)$c[$f]);
+            if ($v === '') { $c[$f] = null; continue; }
+            $d = DateTime::createFromFormat('Y-m-d', $v);
+            if (!$d || $d->format('Y-m-d') !== $v) $refuse('Dates must be written as YYYY-MM-DD.', $f);
+            $c[$f] = $v;
+        }
+
+        // What each status leaves out
+        $applies = ['planned' => [], 'growing' => ['yield_kg'], 'harvested' => ['actual_harvest_date', 'yield_kg'], 'failed' => ['failed_date', 'failure_reason']][$status];
+        $why = [
+            'planned'   => 'it has not been planted yet',
+            'growing'   => 'it is still growing; mark it Harvested to record the harvest',
+            'harvested' => 'it was harvested, not lost',
+            'failed'    => 'a failed crop has no harvest',
+        ][$status];
+        $names = ['actual_harvest_date' => 'A harvest date', 'yield_kg' => 'A yield', 'failed_date' => 'A date it failed', 'failure_reason' => 'A reason it failed'];
+        foreach ($names as $f => $name) {
+            if (in_array($f, $applies, true)) continue;
+            if ($given($f) || ($f === 'failure_reason' && $given('failure_reason_other'))) $refuse("{$name} cannot be recorded for a {$label} crop: {$why}.", $f);
+            $c[$f] = null;
+        }
+        if ($harvests > 0 && in_array($status, ['planned', 'failed'], true)) {
+            $refuse("This crop already has {$harvests} harvest record" . ($harvests === 1 ? '' : 's') . ' (' . number_format($kg) . " kg), so it cannot be {$label}. Mark it Harvested, or Growing if more picks are coming.", 'status');
+        }
+
+        // Planted: a real date, not in the future
+        if ($status !== 'planned') {
+            if ($c['planting_date'] === null) $refuse("Enter the planting date: a {$label} crop has been planted.", 'planting_date');
+            if ($c['planting_date'] > $today) $refuse("The planting date is in the future, so the crop cannot be {$label} yet. Mark it Planned.", 'planting_date');
+        }
+        if ($c['planting_date'] && $c['expected_harvest_date'] && $c['expected_harvest_date'] < $c['planting_date']) {
+            $refuse('The expected harvest date is before the planting date.', 'expected_harvest_date');
+        }
+
+        $yield = null;
+        if ($given('yield_kg')) {
+            if (!is_numeric($sent['yield_kg']) || (float)$sent['yield_kg'] < 0) $refuse('The yield must be a number of kilograms.', 'yield_kg');
+            $yield = round((float)$sent['yield_kg'], 2);
+        }
+        if ($status === 'growing') {
+            if ($yield !== null && abs($yield - $kg) > 0.005) {
+                $refuse($harvests ? 'While the crop is growing, its yield is the ' . number_format($kg) . ' kg picked so far (from Harvest). Record further picks there.'
+                                  : "A yield cannot be recorded for a Growing crop: {$why}.", 'yield_kg');
+            }
+            $c['yield_kg'] = $harvests ? round($kg, 2) : null;
+        }
+        if ($status === 'harvested') {
+            if ($c['actual_harvest_date'] === null) $refuse('Enter the date the crop was harvested.', 'actual_harvest_date');
+            if ($c['actual_harvest_date'] < $c['planting_date']) $refuse('The harvest date is before the planting date.', 'actual_harvest_date');
+            if ($c['actual_harvest_date'] > $today) $refuse('The harvest date is in the future.', 'actual_harvest_date');
+            if ($harvests) {
+                if ($yield !== null && abs($yield - $kg) > 0.005) {
+                    $refuse("The yield comes from the crop's {$harvests} harvest record" . ($harvests === 1 ? '' : 's') . ' (' . number_format($kg) . ' kg). Change those under Harvest instead.', 'yield_kg');
+                }
+                $c['yield_kg'] = round($kg, 2);
+            } else {
+                $y = $yield ?? (is_numeric($c['yield_kg']) ? (float)$c['yield_kg'] : 0.0);
+                if ($y <= 0) $refuse('Enter the yield (kg): a Harvested crop produced something. If nothing was harvested, mark it Failed.', 'yield_kg');
+                $c['yield_kg'] = $y;
+            }
+        }
+        if ($status === 'failed') {
+            if ($c['failed_date'] === null) $refuse('Enter the date the crop failed.', 'failed_date');
+            if ($c['failed_date'] < $c['planting_date']) $refuse('The crop cannot fail before it was planted.', 'failed_date');
+            if ($c['failed_date'] > $today) $refuse('The date it failed is in the future.', 'failed_date');
+            $reason = $this->listValue($user, 'crop_failure_reason', array_merge($sent, ['failure_reason' => $c['failure_reason']]), 'failure_reason', null);
+            if ($reason === null || ($reason === OptionLists::OTHER && !$given('failure_reason_other') && !$given('failure_reason'))) $refuse('Say why the crop failed.', 'failure_reason');
+            $c['failure_reason'] = $reason;
+        }
+        return $c;
     }
 
     public function deleteCrop(int $id): void {

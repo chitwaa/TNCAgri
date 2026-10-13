@@ -111,10 +111,15 @@
     // Cost type: a list people can add to (Other + a new name)
     var costSel = document.getElementById("txCostType");
     FFMS.lists.ready().then(function () { FFMS.lists.setup(costSel, "cost_type", { empty: "Not classified" }); });
+    // Only spending has a cost type: the box is shown for an expense and hidden (and sent empty) for income
+    var typeSel = document.getElementById("txTypeSel");
+    function applyType() { costSel.closest(".form-group").hidden = typeSel.value !== "expense"; }
+    typeSel.addEventListener("change", applyType);
 
     document.getElementById("btnAddTx").addEventListener("click", function () {
         clearForm();
         document.getElementById("txModalTitle").textContent = "Add Transaction";
+        applyType();
         document.getElementById("txDate").value = new Date().toISOString().split("T")[0];
         p.openModal("txModal");
     });
@@ -126,6 +131,7 @@
         document.getElementById("txTypeSel").value  = t.type;
         document.getElementById("txCategory").value = t.category;
         FFMS.lists.set(costSel, t.cost_type || "");
+        applyType();
         document.getElementById("txAmount").value   = t.amount;
         document.getElementById("txDate").value     = t.date;
         document.getElementById("txCurrency").value = t.currency || "ZMW";
