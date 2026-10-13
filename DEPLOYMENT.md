@@ -61,9 +61,9 @@ If you leave `DEMO_PASSWORD` empty or too weak, the container makes up a passwor
   `https://<your-app>/projects/ffms-backend/api/autopilot/cron?token=<the token>` every hour.
 - **Clock**: the app works in Zambia time (`APP_TIMEZONE`, default `Africa/Lusaka`) and sets the database session to the same.
 - **Upgrading an existing hosted database** (Aiven): run `php ffms-backend/database/migrate_v14.php`, then
-  `migrate_v15.php`, `migrate_v16.php`, `migrate_v17.php` and `migrate_v18.php` with the same `DB_*` settings. Each checks the schema first, works on MySQL 8
+  `migrate_v15.php` to `migrate_v19.php`, in order, with the same `DB_*` settings. Each checks the schema first, works on MySQL 8
   and is safe to run again; v14 seals the existing audit entries into the hash chain, v15 adds the dropdown lists that
-  grow when people choose "Other", v16 adds what a failed crop records (the date it failed and why), v17 separates plant pests from animal pests, v18 completes the vaccination history.
+  grow when people choose "Other", v16 adds what a failed crop records (the date it failed and why), v17 separates plant pests from animal pests, v18 completes the vaccination history, v19 adds crop growing cycles and their history.
 
 ## Checking a deployment
 - `/projects/ffms-frontend/healthz.php?db=1` says `ok` and whether the database is `ready` (public, reveals nothing else).

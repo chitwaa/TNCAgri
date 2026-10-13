@@ -873,6 +873,10 @@ class ExtraController extends BaseController {
         if ((int)$v['plants_affected'] > (int)$v['plants_checked']) $this->bad('More plants are affected than were checked.');
     }
     private function checkScoutCreate(array &$vals, int $farmId, array $user): void {
+        if (empty($vals['crop_id']) && !empty($vals['field_id'])) {
+            require_once __DIR__ . '/../services/CropCycles.php';
+            $vals['crop_id'] = CropCycles::cropOnField($this->db, (int)$vals['field_id'], $vals['scout_date'] ?? date('Y-m-d'));
+        }
         $vals += ['plants_affected' => 0, 'severity' => 0];
         $this->checkScout($vals);
     }

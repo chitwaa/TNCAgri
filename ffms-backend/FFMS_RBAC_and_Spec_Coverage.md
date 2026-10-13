@@ -84,6 +84,7 @@ A role says *what kind of thing* you may do. Scope says *on which farms*.
 | Audit log | V | — | — | — | — | — |
 | Database backup | download | — | — | — | — | — |
 | Dropdown options (read; add by choosing Other on a record they may save) | V | V | V | V | V | V |
+| Crop history (compare cycles; costs only for finance roles) | V A | V A | V A | V A | V | V |
 | Dropdown Lists (rename / remove options people added) | V U D | — | — | — | — | — |
 
 **Reports each role can run**

@@ -223,6 +223,11 @@
         barFromCounts: barFromCounts,
         barFromSums: barFromSums,
         compact: compact,
-        palette: PALETTE
+        palette: PALETTE,
+        // For pages that build their own chart types (crop history: timelines, scatter): the shared look
+        baseOptions: baseOptions,
+        axes: axes,
+        merge: deepMerge,
+        theme: theme
     };
 })(window);

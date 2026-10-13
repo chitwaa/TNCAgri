@@ -53,6 +53,7 @@
                 </div>
                 <div class="form-group"><label>Crop Name *</label>
                     <input type="text" id="cropName" required>
+                    <small class="field-hint" id="cropCycleHint"></small>
                 </div>
             </div>
             <div class="form-row-2">
@@ -101,7 +102,8 @@
         <div class="modal-header"><h3 id="activityModalTitle">Crop activities</h3><button class="modal-close" data-close="activityModal">&times;</button></div>
         <div id="activityList"></div>
         <form id="activityForm" class="sub-form" data-can="crop_activities:create">
-            <h4 class="form-section" style="margin-top:6px;">Record an activity</h4>
+            <input type="hidden" id="actEditId">
+            <h4 class="form-section" style="margin-top:6px;" id="actFormTitle">Record an activity</h4>
             <div class="form-row-2">
                 <div class="form-group"><label>Type *</label>
                     <select id="actType" required></select>
@@ -112,8 +114,19 @@
                 <div class="form-group"><label>Product used from stock</label><select id="actItem"><option value="">None from stock</option></select></div>
                 <div class="form-group"><label>Quantity used</label><input type="number" step="0.01" min="0" id="actQty" placeholder="In the stock unit"><small class="field-hint" id="actQtyHint">It comes out of inventory with this activity.</small></div>
             </div>
-            <div class="form-group"><label>Details</label><input type="text" id="actNotes" maxlength="250" placeholder="Rate per hectare, method, weather conditions…"></div>
-            <div class="modal-actions"><button type="submit" class="btn-primary">Save activity</button></div>
+            <!-- Spray and fertiliser details: kept with the crop's growing cycle so seasons can be compared (Crop History) -->
+            <div class="form-row-2" id="actRateRow">
+                <div class="form-group" id="actTargetGroup"><label for="actTarget">Against (pest or disease)</label><input type="text" id="actTarget" maxlength="150" list="actTargets" autocomplete="off" placeholder="e.g. Fall armyworm"><datalist id="actTargets"></datalist></div>
+                <div class="form-group"><label for="actRate">Rate / dosage</label><input type="text" id="actRate" maxlength="80" placeholder="e.g. 0.4 kg/ha, 200 ml per 16 L"></div>
+            </div>
+            <div class="form-row-2" id="actResultRow">
+                <div class="form-group"><label for="actInterval">Repeat every (days)</label><input type="number" id="actInterval" min="1" max="120" step="1" placeholder="As on the label"></div>
+                <div class="form-group" id="actOutcomeGroup"><label for="actOutcome">Result</label>
+                    <select id="actOutcome"><option value="">Not checked yet</option><option value="effective">Effective</option><option value="partial">Partly effective</option><option value="ineffective">Not effective</option><option value="too_early">Too early to tell</option></select>
+                    <small class="field-hint">You can come back and add the result later.</small></div>
+            </div>
+            <div class="form-group"><label for="actNotes">Notes</label><input type="text" id="actNotes" maxlength="250" placeholder="Product name if not from stock, method, weather conditions…"></div>
+            <div class="modal-actions"><button type="button" class="btn-secondary" id="actCancelEdit" hidden>Cancel edit</button><button type="submit" class="btn-primary" id="actSubmit">Save activity</button></div>
         </form>
     </div>
 </div>

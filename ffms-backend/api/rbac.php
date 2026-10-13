@@ -177,6 +177,8 @@ class RBAC {
             'farm_map'         => ['view' => self::ANY],
             // Dropdown lists people add to by choosing "Other": everyone reads them (every form needs them) ...
             'dropdown_options' => ['list' => self::ANY],
+            // Crop history: everyone on the farm can compare its crop cycles; field management runs the AI analysis (costs only for finance roles)
+            'crop_history'     => ['view' => self::ANY, 'analyse' => self::OMAX],
             // ... and only an administrator tidies them up (Dropdown lists page: fix a spelling, remove an unused option)
             'option_lists'     => ['view' => self::X, 'update' => self::X, 'delete' => self::X],
             'reports'       => ['generate' => ['admin', 'farm_owner', 'manager', 'agronomist', 'accountant']],

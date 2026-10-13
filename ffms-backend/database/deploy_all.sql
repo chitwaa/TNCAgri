@@ -406,9 +406,35 @@ CREATE TABLE `crop_activities` (
   `cost` decimal(14,2) DEFAULT NULL,
   `event_id` int(11) DEFAULT NULL,
   `operation_id` int(11) DEFAULT NULL,
+  `target` varchar(150) DEFAULT NULL,
+  `rate` varchar(80) DEFAULT NULL,
+  `interval_days` int(11) DEFAULT NULL,
+  `outcome` varchar(20) DEFAULT NULL,
+  `updated_by` int(11) DEFAULT NULL,
+  `updated_at` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `crop_id` (`crop_id`),
+  KEY `idx_ca_crop_date` (`crop_id`,`date`),
   CONSTRAINT `crop_activities_ibfk_1` FOREIGN KEY (`crop_id`) REFERENCES `crops` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `crop_cycle_analyses`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `crop_cycle_analyses` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `crop_name` varchar(100) NOT NULL,
+  `farm_id` int(11) DEFAULT NULL,
+  `cycle_ids` varchar(500) NOT NULL,
+  `facts_hash` char(64) NOT NULL,
+  `method` varchar(20) NOT NULL DEFAULT 'rules',
+  `model` varchar(60) DEFAULT NULL,
+  `result` mediumtext NOT NULL,
+  `created_by` int(11) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_cca_crop` (`crop_name`,`farm_id`,`created_at`),
+  KEY `idx_cca_hash` (`facts_hash`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `crop_measurements`;
@@ -438,6 +464,7 @@ CREATE TABLE `crops` (
   `crop_name` varchar(100) NOT NULL,
   `variety` varchar(100) DEFAULT NULL,
   `planting_date` date DEFAULT NULL,
+  `season` varchar(40) DEFAULT NULL,
   `planting_density` varchar(50) DEFAULT NULL,
   `area_ha` decimal(10,2) DEFAULT NULL,
   `expected_harvest_date` date DEFAULT NULL,

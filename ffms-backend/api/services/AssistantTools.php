@@ -175,6 +175,17 @@ final class AssistantTools {
             'yield_vs_expected' => ['yield_comparison', 'view', 'For every crop, the expected yield versus what was harvested, and the reasons for the gap (rain, dry spells, pests, losses).', ['type' => 'object', 'properties' => $farmP], false,
                 function ($u, $a) { $d = self::call('InsightController', 'yieldComparison', ['farm_id' => self::farmId($u, $a['farm'] ?? null)]); return ['summary' => $d['summary'], 'crops' => self::slim($d['crops'], ['crop_name', 'field_name', 'status', 'hectares', 'expected_kg', 'actual_kg', 'variance_pct', 'verdict', 'basis', 'factors'], 14)]; }],
 
+            'crop_history' => ['crop_history', 'view', 'Every growing cycle (planting) of one crop compared: season, field, yield per hectare, sprays and fertiliser, pest reports, rain, irrigation, losses, and what is missing from the records, plus which differences are measured and which are only hypotheses. Use for "how did my maize do compared with last season" or "what changed between my tomato plantings". Past spray programmes are references, never a prescription.',
+                ['type' => 'object', 'properties' => $farmP + ['crop' => ['type' => 'string', 'description' => 'The crop name, e.g. Maize']], 'required' => ['crop']], false,
+                function ($u, $a) { $d = self::call('CropCycleController', 'cycles', ['crop' => $a['crop'] ?? '', 'farm_id' => self::farmId($u, $a['farm'] ?? null)]);
+                    $cycles = array_map(function ($c) { return ['label' => $c['label'], 'status' => $c['status'], 'season' => $c['season'], 'area_ha' => $c['area_ha'], 'yield_kg' => $c['yield_kg'], 'yield_t_ha' => $c['yield_t_ha'],
+                        'duration_days' => $c['duration_days'], 'sprays' => $c['sprays']['applications'], 'spray_products' => $c['sprays']['products'], 'spray_targets' => $c['sprays']['targets'], 'spray_results' => $c['sprays']['outcomes'],
+                        'fertiliser_applications' => $c['fertilizer']['applications'], 'pest_reports' => $c['pests']['reports'], 'high_severity_pests' => $c['pests']['high'], 'pest_names' => $c['pests']['names'],
+                        'rain_mm' => $c['weather']['rain_mm'], 'weather_coverage_pct' => $c['weather']['coverage_pct'], 'longest_dry_spell_days' => $c['weather']['longest_dry_spell'], 'irrigation_mm' => $c['irrigation']['applied_mm'],
+                        'loss_pct' => $c['loss_pct'], 'missing' => $c['gaps']]; }, $d['facts']['cycles']);
+                    return ['crop' => $d['facts']['crop'], 'typical' => $d['facts']['reference'], 'cycles' => array_slice($cycles, -8), 'findings' => $d['comparison']['findings'], 'gaps' => array_slice($d['comparison']['gaps'], 0, 10),
+                            'note' => 'Findings marked hypothesis are not proven. Do not recommend repeating an old spray programme; treatment must fit the pest found now, the crop stage and the label.']; }],
+
             'harvest_forecast' => ['revenue_forecast', 'view', 'The expected harvest of crops in the ground, storage fit, best month to sell, risks and (for finance roles) expected revenue with a low-base-high range.', ['type' => 'object', 'properties' => $farmP], false,
                 function ($u, $a) { $d = self::call('InsightController', 'revenueForecast', ['farm_id' => self::farmId($u, $a['farm'] ?? null)]);
                     if (!self::settings()['ai_share_finance']) $d = self::stripMoney($d); return self::tidy($d, 10); }],
@@ -304,7 +315,7 @@ final class AssistantTools {
     public static function label(string $name): string {
         static $l = ['farm_overview' => 'Farm overview', 'list_crops' => 'Crops', 'crop_details' => 'Crop records', 'weather_outlook' => 'Weather', 'rule_based_advice' => 'Advice rules', 'inventory_status' => 'Inventory',
                      'livestock_overview' => 'Livestock', 'animal_health' => 'Animal health', 'pests_and_scouting' => 'Pests and scouting', 'my_tasks' => 'Your tasks', 'team_tasks' => 'Team tasks',
-                     'equipment_status' => 'Equipment', 'harvest_outlook' => 'Harvests', 'yield_vs_expected' => 'Yield history', 'harvest_forecast' => 'Harvest forecast', 'suggest_crops' => 'Crop fit analysis',
+                     'equipment_status' => 'Equipment', 'harvest_outlook' => 'Harvests', 'yield_vs_expected' => 'Yield history', 'crop_history' => 'Crop cycles', 'harvest_forecast' => 'Harvest forecast', 'suggest_crops' => 'Crop fit analysis',
                      'mortality_report' => 'Mortality records', 'upcoming_calendar' => 'Calendar', 'market_prices' => 'Market prices', 'team_performance' => 'Team performance', 'finance_summary' => 'Finance',
                      'money_position' => 'Invoices, loans and budgets', 'sales_orders' => 'Sales', 'what_if' => 'What-if scenario'];
         return $l[$name] ?? $name;

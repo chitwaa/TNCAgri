@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../services/CropCycles.php';
 /**
  * FFMS Pest & Disease Management Controller
  * Tables: pest_disease_reports, pest_knowledge_base, pest_treatments
@@ -71,6 +72,24 @@ class PestDiseaseController extends BaseController {
             if ($hit) {
                 $this->sendError('VALIDATION_ERROR', "{$hit} affects " . ($other === 'animal' ? 'animals' : 'plants') . ', not ' . ($host === 'animal' ? 'animals' : 'plants') . '. Choose ' . ($other === 'animal' ? 'Animals' : 'Plants') . ' and record it against ' . ($other === 'animal' ? 'the animal' : 'the field') . '.', 400, ['field' => 'name']);
             }
+        }
+    }
+
+    /**
+     * A plant report belongs to a crop's growing cycle: the crop chosen (it must be on the report's field), or else the
+     * crop growing on that field on the report's date. Each cycle thus keeps its own pest history.
+     */
+    private function linkCycle(array &$f, ?array $row): void {
+        if (($f['host'] ?? $row['host'] ?? 'plant') !== 'plant') return;
+        $field = array_key_exists('field_id', $f) ? $f['field_id'] : ($row['field_id'] ?? null);
+        $date = $f['date'] ?? ($row['date'] ?? date('Y-m-d'));
+        if (!empty($f['crop_id'])) {
+            $s = $this->db->prepare('SELECT field_id FROM crops WHERE id = ?'); $s->execute([$f['crop_id']]);
+            if ((int)$s->fetchColumn() !== (int)$field) $this->sendError('VALIDATION_ERROR', 'That crop is not on the field of this report.', 400, ['field' => 'crop_id']);
+            return;
+        }
+        if ($field && (array_key_exists('field_id', $f) || array_key_exists('date', $f) || empty($row['crop_id']))) {
+            $f['crop_id'] = CropCycles::cropOnField($this->db, (int)$field, $date);
         }
     }
 
@@ -226,6 +245,9 @@ class PestDiseaseController extends BaseController {
         if (array_key_exists('animal_id', $body)) {
             $out['animal_id'] = !empty($body['animal_id']) ? (int)$body['animal_id'] : null;
         }
+        if (array_key_exists('crop_id', $body)) {
+            $out['crop_id'] = !empty($body['crop_id']) ? (int)$body['crop_id'] : null;
+        }
         return $out;
     }
 
@@ -309,6 +331,7 @@ class PestDiseaseController extends BaseController {
         // Plants or animals: chosen, or (for older callers) taken from whether an animal was named
         $f['host'] = $f['host'] ?? (!empty($f['animal_id']) ? 'animal' : 'plant');
         $this->separateHosts($f, $body, null);
+        $this->linkCycle($f, null);
         $fieldId  = $f['field_id']  ?? null;
         $animalId = $f['animal_id'] ?? null;
         if ($fieldId)  { $this->guard($user, 'field', (int)$fieldId); }
@@ -382,6 +405,7 @@ class PestDiseaseController extends BaseController {
         $f = $this->normaliseFields($body);
 
         $this->separateHosts($f, $body, $existing);
+        $this->linkCycle($f, $existing);
         if (!empty($body['set_followup']) && empty($f['followup_date']) && empty($existing['followup_date'])) {
             $f['followup_date'] = $this->defaultFollowup($f['name'] ?? $existing['name'], $f['treatment_date'] ?? $existing['treatment_date'] ?? $existing['date'], $f['host'] ?? $existing['host']);
         }

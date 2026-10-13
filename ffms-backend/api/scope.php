@@ -82,6 +82,7 @@ class Scope {
         'system'    => "SELECT f.farm_id FROM irrigation_systems i JOIN fields f ON i.field_id = f.id WHERE i.id = ?",
         'schedule'  => "SELECT f.farm_id FROM irrigation_schedules s JOIN irrigation_systems i ON s.system_id = i.id JOIN fields f ON i.field_id = f.id WHERE s.id = ?",
         'animal'    => "SELECT farm_id FROM animals WHERE id = ?",
+        'activity'  => "SELECT f.farm_id FROM crop_activities a JOIN crops c ON c.id = a.crop_id JOIN fields f ON f.id = c.field_id WHERE a.id = ?",
         'vaccination' => "SELECT a.farm_id FROM animal_vaccinations v JOIN animals a ON a.id = v.animal_id WHERE v.id = ?",
         'item'      => "SELECT farm_id FROM inventory_items WHERE id = ?",
         'equipment' => "SELECT farm_id FROM equipment WHERE id = ?",

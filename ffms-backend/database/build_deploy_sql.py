@@ -33,7 +33,7 @@ OUT_DATA = os.path.join(OUT_DIR, 'demo_data.sql')
 # Not worth carrying to a hosted copy: chat history, queued messages, tokens, regenerated or file-backed rows.
 SKIP_DATA = ['revoked_tokens', 'password_resets', 'message_outbox', 'assistant_actions', 'assistant_briefings',
              'assistant_conversations', 'assistant_memory', 'assistant_messages', 'weather_cache', 'photos',
-             'notifications', 'autopilot_runs', 'autopilot_events']
+             'notifications', 'autopilot_runs', 'autopilot_events', 'crop_cycle_analyses']
 # The shipped seed also leaves out the audit log (it records real e-mail addresses and IPs from testing).
 SEED_SKIP = SKIP_DATA + ['audit_logs']
 # Accounts on these domains are demo accounts that belong to the sample data and are kept as they are.
