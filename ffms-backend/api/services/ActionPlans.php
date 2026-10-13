@@ -153,7 +153,7 @@ final class ActionPlans {
         // The product and how much
         $item = null; $qty = null; $rateNote = null; $shortfall = null;
         if ($needsProduct) {
-            $item = self::product($farmId, $kb['name'], $animal ? ['veterinary', 'chemical'] : ['chemical']);
+            $item = self::product($farmId, $kb['name'], $animal ? ['veterinary'] : ['chemical']);
             if ($item && $field) {
                 $ha = (float)($crop['area_ha'] ?? 0) > 0 ? (float)$crop['area_ha'] : (float)$field['size_hectares'];
                 $rate = self::ratePerHa((int)$item['id']);

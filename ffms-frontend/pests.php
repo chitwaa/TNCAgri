@@ -27,6 +27,7 @@
     <div id="followupBanner" class="followup-banner" style="display:none;"></div>
 
     <div class="search-bar">
+        <select id="pestHost" aria-label="Plants or animals"><option value="">Plants and animals</option><option value="plant">Plants (crop pests)</option><option value="animal">Animals (livestock pests)</option></select>
         <select id="pestType"><option value="">All types</option><option value="pest">Pest</option><option value="disease">Disease</option></select>
         <select id="pestSeverity"><option value="">All severities</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>
         <label style="display:flex;align-items:center;gap:6px;font-size:0.9rem;cursor:pointer;">
@@ -36,7 +37,7 @@
 
     <div class="table-wrap">
         <table class="data-table">
-            <thead><tr><th>Date</th><th>Type</th><th>Name</th><th>Severity</th><th>Field/Animal</th><th>Treatment</th><th>Cost</th><th>Follow-up</th><th>Status</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Date</th><th>Type</th><th>Name</th><th>Severity</th><th>Affects</th><th>Treatment</th><th>Cost</th><th>Follow-up</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody id="pestsBody"><tr><td colspan="10" class="state-loading">Loading reports…</td></tr></tbody>
         </table>
     </div>
@@ -48,13 +49,14 @@
         <h2>Trends, Predictions &amp; Costs</h2>
     </div>
     <div class="search-bar">
+        <select id="trendHost" aria-label="Plants or animals"><option value="">Plants and animals</option><option value="plant">Plants (crop pests)</option><option value="animal">Animals (livestock pests)</option></select>
         <select id="trendMonths">
             <option value="3">Last 3 months</option>
             <option value="6" selected>Last 6 months</option>
             <option value="12">Last 12 months</option>
             <option value="24">Last 24 months</option>
         </select>
-        <div style="min-width:240px;flex:1;max-width:340px;">
+        <div id="trendFieldWrap" style="min-width:240px;flex:1;max-width:340px;">
             <select id="trendField" data-searchable data-search-placeholder="All fields"><option value="">All fields</option></select>
         </div>
     </div>
@@ -109,28 +111,33 @@
             <input type="hidden" id="reportId">
             <input type="hidden" id="reportFinanceTxn">
 
+            <!-- Plants or animals decides everything below: the target, the pest names, the treatments, the stock and the advice -->
             <div class="form-row-2">
-                <div class="form-group"><label>Type *</label>
+                <div class="form-group"><label for="reportHost">Affects *</label>
+                    <select id="reportHost" required><option value="plant">Plants (crops)</option><option value="animal">Animals (livestock)</option></select>
+                </div>
+                <div class="form-group"><label for="reportType">Type *</label>
                     <select id="reportType" required><option value="pest">Pest</option><option value="disease">Disease</option></select>
                 </div>
-                <div class="form-group"><label>Name *</label>
+            </div>
+            <div class="form-row-2">
+                <div class="form-group" id="reportFieldGroup"><label for="reportFieldId">Field *</label>
+                    <select id="reportFieldId" data-searchable data-search-placeholder="Search fields by name, farm or soil…"><option value="">Select field…</option></select>
+                </div>
+                <div class="form-group" id="reportAnimalGroup" hidden><label for="reportAnimalId">Animal *</label>
+                    <select id="reportAnimalId" data-searchable data-search-placeholder="Search animals by tag or species…"><option value="">Select animal…</option></select>
+                </div>
+                <div class="form-group"><label for="reportName">Name *</label>
                     <input type="text" id="reportName" required list="pestNames" autocomplete="off" placeholder="Start typing, e.g. Fall armyworm">
                     <datalist id="pestNames"></datalist>
+                    <small class="field-hint" id="reportNameHint"></small>
                 </div>
             </div>
             <div class="form-row-2">
-                <div class="form-group"><label>Severity</label>
+                <div class="form-group"><label for="reportSeverity">Severity</label>
                     <select id="reportSeverity"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select>
                 </div>
-                <div class="form-group"><label>Date *</label><input type="date" id="reportDate" required></div>
-            </div>
-            <div class="form-row-2">
-                <div class="form-group"><label>Field</label>
-                    <select id="reportFieldId" data-searchable data-search-placeholder="Search fields by name, farm or soil…"><option value="">Select field (optional)…</option></select>
-                </div>
-                <div class="form-group"><label>Animal <span class="hint-inline">(for livestock)</span></label>
-                    <select id="reportAnimalId" data-searchable data-search-placeholder="Search animals by tag or species…"><option value="">Select animal (optional)…</option></select>
-                </div>
+                <div class="form-group"><label for="reportDate">Date *</label><input type="date" id="reportDate" required></div>
             </div>
 
             <!-- Knowledge-base advice -->
@@ -139,14 +146,7 @@
             <h4 class="form-section">Treatment applied</h4>
             <div class="form-row-2">
                 <div class="form-group"><label>Treatment type</label>
-                    <select id="reportTreatmentType">
-                        <option value="">Not treated yet</option>
-                        <option value="manual">Manual (hand-picking, pruning, roguing)</option>
-                        <option value="organic">Organic (neem, soap, Bt)</option>
-                        <option value="biological">Biological (natural enemies)</option>
-                        <option value="chemical">Chemical (pesticide, fungicide, vaccine)</option>
-                        <option value="none">Monitor only</option>
-                    </select>
+                    <select id="reportTreatmentType"></select>
                 </div>
                 <div class="form-group"><label>Treatment date</label><input type="date" id="reportTreatmentDate"></div>
             </div>

@@ -88,6 +88,14 @@ Forms follow the record's logic instead of showing every field. Changing the dec
 A harvest cannot be recorded for a Planned or Failed crop, before the crop was planted, or in the future. The same mechanism (`depends` in `ExtraController`, `showIf` in `js/sections.js`) covers: cause of death only for a death and birth details only for a birth; transplant details only for a transplanted nursery batch (number planted out required); buyer only for buyer and contract-farming agreements, supplier only for supplier agreements; what is sown only for land that is not fallow or for livestock; a follow-up date only for an animal that did not die or get culled; a cost type only for spending.
 - Upgrade a database with `php database/migrate_v16.php` (after v15). Tests: `php tests/status_rules_test.php` (36 checks, each sent straight to the API).
 
+## Plant pests and animal pests are kept apart
+Every pest and disease, in the guide and in the reports, is marked **plant** (crops) or **animal** (livestock) (`host`).
+- **Guide**: plant pests (aphids, armyworms, stalk/stem borers, diamondback moth, cutworms, whiteflies, red spider mite) and plant diseases; animal pests and parasites (ticks, fleas, lice, mange mites, internal worms) and animal diseases. Each entry's treatments fit its side.
+- **Recording**: the report form starts with *Affects: Plants / Animals*. That choice decides the target (a field, or an animal), the names offered, the treatment types (sprays for crops; management or veterinary products for animals), the stock offered (crop chemicals, or veterinary products) and the advice. A name from the other side ("Ticks" on Plants) is flagged with a button to switch.
+- **Enforced by the API**: a plant report names a field and no animal, an animal report names an animal and no field or crop; a guide name from the other side is refused; veterinary stock cannot treat a crop and only veterinary stock can treat an animal. Photo diagnosis compares a field photo only with plant entries and an animal photo only with animal entries.
+- **Records and management information**: the report list, the follow-ups, and Trends & Costs can each be shown for plants, animals or both.
+- Upgrade a database with `php database/migrate_v17.php`: it marks existing guide entries and reports (an animal means animal), adds the missing entries, and moves stock plainly meant for livestock (a cattle dip) from chemicals to veterinary. Tests: `php tests/pest_hosts_test.php` (26 checks).
+
 ## Farm Advisor
 Explainable, rules-based advice (irrigation, weather alerts, spray windows, disease risk, stock run-out, harvest & storage) driven by your records and a free weather forecast (Open-Meteo, no API key). See **`FFMS_Advisor.md`**. Verify it with `php tests/advisor_eval.php` (46 scenarios, no database or network needed).
 

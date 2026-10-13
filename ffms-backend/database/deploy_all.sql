@@ -1098,6 +1098,7 @@ CREATE TABLE `pest_disease_reports` (
   `field_id` int(11) DEFAULT NULL,
   `animal_id` int(11) DEFAULT NULL,
   `type` enum('pest','disease') NOT NULL,
+  `host` enum('plant','animal') NOT NULL DEFAULT 'plant',
   `name` varchar(150) NOT NULL,
   `severity` enum('low','medium','high') NOT NULL DEFAULT 'medium',
   `date` date NOT NULL,
@@ -1120,6 +1121,7 @@ CREATE TABLE `pest_disease_reports` (
   PRIMARY KEY (`id`),
   KEY `field_id` (`field_id`),
   KEY `animal_id` (`animal_id`),
+  KEY `idx_pdr_host` (`host`,`resolved`),
   CONSTRAINT `pest_disease_reports_ibfk_1` FOREIGN KEY (`field_id`) REFERENCES `fields` (`id`) ON DELETE CASCADE,
   CONSTRAINT `pest_disease_reports_ibfk_2` FOREIGN KEY (`animal_id`) REFERENCES `animals` (`id`) ON DELETE CASCADE,
   CONSTRAINT `chk_report_target` CHECK (`field_id` is not null or `animal_id` is not null)
@@ -1132,6 +1134,7 @@ CREATE TABLE `pest_knowledge_base` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `name` varchar(150) NOT NULL,
   `type` enum('pest','disease') NOT NULL,
+  `host` enum('plant','animal') NOT NULL DEFAULT 'plant',
   `aliases` varchar(255) DEFAULT NULL,
   `affects` varchar(255) DEFAULT NULL,
   `symptoms` text DEFAULT NULL,
