@@ -1313,3 +1313,7 @@ path.lm-alert, path.lm-thirsty { animation: lmPulse 1.8s ease-in-out infinite; }
 /* A form field that does not apply to the current choice (sections.js showIf, the crop form) */
 .form-group[hidden] { display: none !important; }
 .status-block[hidden] { display: none !important; }
+
+/* Pest form: a name that belongs to the other side (animals / plants), with a button to switch */
+.field-hint.is-warn { color: var(--warn); }
+.link-btn { background: none; border: 0; padding: 0; color: var(--brand); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }

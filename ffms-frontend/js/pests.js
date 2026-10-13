@@ -14,7 +14,18 @@
     var adviceTimer = null;
     var adviceSeq   = 0;
 
+    // What a treatment means depends on what is treated: a crop is sprayed, an animal gets a veterinary product
+    var TREATMENTS = {
+        plant: [["manual", "Manual (hand-picking, pruning, removing plants)"], ["organic", "Organic (neem, soap)"], ["biological", "Biological (Bt, natural enemies)"],
+                ["chemical", "Chemical (registered pesticide or fungicide)"], ["none", "Monitor only"]],
+        animal: [["manual", "Management (isolate, clean the housing, move to clean pasture)"], ["organic", "Natural remedy"],
+                 ["chemical", "Veterinary product (dip, pour-on, dewormer, injection, vaccine)"], ["none", "Monitor only"]]
+    };
     var TREATMENT_LABEL = { manual: "Manual", organic: "Organic", biological: "Biological", chemical: "Chemical", none: "Monitor only" };
+    var ANIMAL_TREATMENT_LABEL = { manual: "Management", organic: "Natural remedy", chemical: "Veterinary", none: "Monitor only" };
+    var HOST_LABEL = { plant: "Plants", animal: "Animals" };
+    // Stock that suits each side (the server refuses the rest)
+    var STOCK_FOR = { plant: ["chemical"], animal: ["veterinary"] };
     var OUTCOME_LABEL   = { effective: "Effective", partial: "Partly", ineffective: "Ineffective", pending: "Pending" };
 
     function today() { return new Date().toISOString().split("T")[0]; }
@@ -43,7 +54,7 @@
             var fields = [].concat.apply([], nested);
             ["reportFieldId", "trendField"].forEach(function (id) {
                 var sel = document.getElementById(id);
-                sel.innerHTML = "<option value=''>" + (id === "trendField" ? "All fields" : "Select field (optional)…") + "</option>";
+                sel.innerHTML = "<option value=''>" + (id === "trendField" ? "All fields" : "Select field…") + "</option>";
                 fields.forEach(function (f) {
                     var opt = document.createElement("option");
                     opt.value = f.id;
@@ -61,7 +72,7 @@
     function loadAnimalsDropdown() {
         FFMS.api.get("/animals").then(function (animals) {
             var sel = document.getElementById("reportAnimalId");
-            sel.innerHTML = "<option value=''>Select animal (optional)…</option>";
+            sel.innerHTML = "<option value=''>Select animal…</option>";
             (animals || []).forEach(function (a) {
                 var opt = document.createElement("option");
                 opt.value = a.id;
@@ -76,17 +87,25 @@
     function loadKnowledge() {
         FFMS.api.get("/pest-knowledge").then(function (rows) {
             kbList = rows || [];
-            document.getElementById("pestNames").innerHTML = kbList.map(function (k) {
-                return "<option value=\"" + esc(k.name) + "\">" + esc(k.type + (k.affects ? " — " + k.affects : "")) + "</option>";
-            }).join("");
+            fillNames();
         }).catch(function () {});
     }
 
-    function findKb(name) {
+    /** The name suggestions: only the pests and diseases of the side chosen (and of the type chosen). */
+    function fillNames() {
+        var host = val("reportHost") || "plant", type = val("reportType");
+        document.getElementById("pestNames").innerHTML = kbList.filter(function (k) { return k.host === host && (!type || k.type === type); }).map(function (k) {
+            return "<option value=\"" + esc(k.name) + "\">" + esc(k.type + (k.affects ? " — " + k.affects : "")) + "</option>";
+        }).join("");
+    }
+
+    /** The guide entry a name means, on one side ("plant" / "animal") or either side when none is given. */
+    function findKb(name, host) {
         var n = (name || "").trim().toLowerCase();
         if (!n) return null;
         for (var i = 0; i < kbList.length; i++) {
             var k = kbList[i];
+            if (host && k.host !== host) continue;
             if (k.name.toLowerCase() === n) return k;
             var aliases = (k.aliases || "").toLowerCase().split(/\s*,\s*/);
             if (aliases.indexOf(n) !== -1) return k;
@@ -111,6 +130,7 @@
         var parts = [];
         var type     = val("pestType");
         var severity = val("pestSeverity");
+        if (val("pestHost")) parts.push("host=" + encodeURIComponent(val("pestHost")));
         if (type)     parts.push("type="     + encodeURIComponent(type));
         if (severity) parts.push("severity=" + encodeURIComponent(severity));
         var qs = parts.length ? "?" + parts.join("&") : "";
@@ -167,14 +187,15 @@
 
             var treatment = "—";
             if (r.treatment_type) {
-                treatment = "<span class='badge badge-blue'>" + esc(TREATMENT_LABEL[r.treatment_type] || r.treatment_type) + "</span>";
+                treatment = "<span class='badge badge-blue'>" + esc((r.host === "animal" ? ANIMAL_TREATMENT_LABEL : TREATMENT_LABEL)[r.treatment_type] || r.treatment_type) + "</span>";
                 if (r.treatment_details) treatment += "<div class='cell-sub'>" + esc(r.treatment_details) + "</div>";
                 if (r.outcome) treatment += "<div><span class='badge " + (outMap[r.outcome] || "badge-grey") + "'>" + esc(OUTCOME_LABEL[r.outcome] || r.outcome) + "</span></div>";
             } else if (r.control_measure) {
                 treatment = esc(r.control_measure);
             }
 
-            var target = r.field_name ? esc(r.field_name) : (r.animal_tag ? "Animal " + esc(r.animal_tag) : "—");
+            var target = "<span class='badge " + (r.host === "animal" ? "badge-yellow" : "badge-green") + "'>" + HOST_LABEL[r.host || "plant"] + "</span>" +
+                "<div class='cell-sub'>" + (r.host === "animal" ? (r.animal_tag ? "Animal " + esc(r.animal_tag) : "—") : esc(r.field_name || "—")) + "</div>";
             var cost = parseFloat(r.treatment_cost) > 0 ? p.fmtCurrency(r.treatment_cost) : "—";
             var fu = "—";
             if (r.followup_date && !parseInt(r.resolved)) {
@@ -210,7 +231,9 @@
         var seq = ++adviceSeq;
         var qs = "?name=" + encodeURIComponent(name) + "&severity=" + encodeURIComponent(val("reportSeverity")) +
                  "&type=" + encodeURIComponent(val("reportType"));
-        if (val("reportFieldId")) qs += "&field_id=" + encodeURIComponent(val("reportFieldId"));
+        qs += "&host=" + encodeURIComponent(val("reportHost"));
+        if (val("reportHost") === "plant" && val("reportFieldId")) qs += "&field_id=" + encodeURIComponent(val("reportFieldId"));
+        if (val("reportHost") === "animal" && val("reportAnimalId")) qs += "&animal_id=" + encodeURIComponent(val("reportAnimalId"));
 
         FFMS.api.get("/pest-knowledge/advice" + qs).then(function (a) {
             if (seq !== adviceSeq) return; // a newer request superseded this one
@@ -305,20 +328,55 @@
         }
     }
 
-    ["reportName", "reportSeverity", "reportType", "reportFieldId"].forEach(function (id) {
+    ["reportName", "reportSeverity", "reportType", "reportFieldId", "reportAnimalId"].forEach(function (id) {
         var ev = (id === "reportName") ? "input" : "change";
         document.getElementById(id).addEventListener(ev, scheduleAdvice);
     });
 
     // Picking a known name from the list also picks the right type
     document.getElementById("reportName").addEventListener("change", function () {
-        var kb = findKb(this.value);
+        var kb = findKb(this.value, val("reportHost"));
         if (kb) {
             this.value = kb.name;
             setVal("reportType", kb.type);
         }
+        checkNameSide();
         loadAdvice();
     });
+    document.getElementById("reportName").addEventListener("input", checkNameSide);
+
+    /** "Ticks" typed while Plants is chosen: say it is an animal pest and offer to switch (the server would refuse it). */
+    function checkNameSide() {
+        var hint = document.getElementById("reportNameHint"), host = val("reportHost"), name = val("reportName");
+        hint.innerHTML = ""; hint.classList.remove("is-warn");
+        if (!name.trim() || findKb(name, host)) return;
+        var other = host === "plant" ? "animal" : "plant", k = findKb(name, other);
+        if (!k) return;
+        hint.classList.add("is-warn");
+        hint.innerHTML = esc(k.name) + " affects " + (other === "animal" ? "animals" : "plants") + ". <button type='button' class='link-btn' id='btnSwitchHost'>Switch to " + HOST_LABEL[other] + "</button>";
+        document.getElementById("btnSwitchHost").addEventListener("click", function () { setHost(other); checkNameSide(); loadAdvice(); });
+    }
+
+    // ── Plants or animals: the form shows only what fits ─────────────────────
+    function setHost(host) { setVal("reportHost", host); applyHost(); }
+    function applyHost() {
+        var host = val("reportHost") || "plant", animal = host === "animal";
+        document.getElementById("reportFieldGroup").hidden = animal;
+        document.getElementById("reportAnimalGroup").hidden = !animal;
+        document.getElementById("reportFieldId").required = !animal;
+        document.getElementById("reportAnimalId").required = animal;
+        // The target of the other side does not apply: clear it so it is never sent
+        setVal(animal ? "reportFieldId" : "reportAnimalId", "");
+        document.querySelector("#reportType option[value='pest']").textContent = animal ? "Pest or parasite" : "Pest";
+        document.getElementById("reportName").placeholder = animal ? "Start typing, e.g. Ticks, lice, worms" : "Start typing, e.g. Fall armyworm, aphids";
+        var tt = document.getElementById("reportTreatmentType"), cur = tt.value;
+        tt.innerHTML = "<option value=''>Not treated yet</option>" + TREATMENTS[host].map(function (o) { return "<option value='" + o[0] + "'>" + esc(o[1]) + "</option>"; }).join("");
+        tt.value = TREATMENTS[host].some(function (o) { return o[0] === cur; }) ? cur : "";
+        fillNames();
+        fillStock();
+    }
+    document.getElementById("reportHost").addEventListener("change", function () { applyHost(); checkNameSide(); scheduleAdvice(); });
+    document.getElementById("reportType").addEventListener("change", fillNames);
 
     document.getElementById("reportTreatmentType").addEventListener("change", function () {
         updateCostHint();
@@ -335,18 +393,26 @@
     var pendingPhoto = null;   // a photo from "Diagnose from photo" waiting to be linked to the report being written
 
     // Chemicals and medicines in stock, for "product used from stock" (taken out once, when the report is saved)
-    var stockItems = {};
+    var stockItems = {}, allStock = [];
     function loadStockItems() {
         var row = document.getElementById("reportStockRow");
         if (!p.can("inventory", "stock_movement")) { row.style.display = "none"; return; }
         FFMS.api.get("/inventory").then(function (items) {
-            stockItems = {};
-            var sel = document.getElementById("reportItem");
-            sel.innerHTML = "<option value=''>None from stock</option>" + (items || []).filter(function (i) { return (i.category === "chemical" || i.category === "veterinary") && parseFloat(i.quantity) > 0; }).map(function (i) {
-                stockItems[i.id] = i;
-                return "<option value='" + i.id + "'>" + p.escHtml(i.item_name) + " (" + parseFloat(i.quantity).toLocaleString() + " " + p.escHtml(i.unit) + ")" + (i.farm_name ? " — " + p.escHtml(i.farm_name) : "") + "</option>";
-            }).join("");
+            allStock = (items || []).filter(function (i) { return parseFloat(i.quantity) > 0; });
+            fillStock();
         }).catch(function () {});
+    }
+    /** Crop chemicals for plants; veterinary products (dips, dewormers, vaccines) for animals. */
+    function fillStock() {
+        var sel = document.getElementById("reportItem");
+        if (sel.disabled) return;      // already taken out of stock on this report
+        var host = val("reportHost") || "plant", keep = sel.value;
+        stockItems = {};
+        sel.innerHTML = "<option value=''>None from stock</option>" + allStock.filter(function (i) { return STOCK_FOR[host].indexOf(i.category) !== -1; }).map(function (i) {
+            stockItems[i.id] = i;
+            return "<option value='" + i.id + "'>" + p.escHtml(i.item_name) + " (" + parseFloat(i.quantity).toLocaleString() + " " + p.escHtml(i.unit) + ")" + (i.farm_name ? " — " + p.escHtml(i.farm_name) : "") + "</option>";
+        }).join("");
+        sel.value = stockItems[keep] ? keep : "";
     }
     document.getElementById("reportItem").addEventListener("change", function () {
         var i = stockItems[this.value];
@@ -364,6 +430,9 @@
          "reportTreatmentType", "reportTreatmentDetails", "reportTreatmentDate", "reportCost", "reportOutcome", "reportFollowup"]
             .forEach(function (i) { setVal(i, ""); });
         setVal("reportType", "pest");
+        setVal("reportHost", "plant");
+        applyHost();
+        document.getElementById("reportNameHint").innerHTML = "";
         setVal("reportSeverity", "medium");
         document.getElementById("reportResolved").checked = false;
         document.getElementById("reportRecordExpense").checked = true;
@@ -388,6 +457,7 @@
         setVal("reportId", r.id);
         setVal("reportFinanceTxn", r.finance_transaction_id || "");
         setVal("reportType", r.type);
+        setHost(r.host || (r.animal_id ? "animal" : "plant"));
         setVal("reportName", r.name);
         setVal("reportSeverity", r.severity);
         setVal("reportDate", r.date);
@@ -419,6 +489,7 @@
         clearForm();
         setVal("reportDate", today());
         setVal("reportType", o.type || "pest");
+        setHost(o.animalId ? "animal" : "plant");
         setVal("reportName", o.name || "");
         setVal("reportSeverity", o.severity || "medium");
         setVal("reportFieldId", o.fieldId || "");
@@ -438,14 +509,14 @@
     document.getElementById("reportForm").addEventListener("submit", function (e) {
         e.preventDefault();
         var id       = val("reportId");
-        var fieldId  = val("reportFieldId");
-        var animalId = val("reportAnimalId");
-        if (!fieldId && !animalId) {
-            p.showAlert("pageAlert", "Choose the field or the animal this report is about.", "error");
-            return;
-        }
+        var host     = val("reportHost");
+        var fieldId  = host === "plant" ? val("reportFieldId") : "";
+        var animalId = host === "animal" ? val("reportAnimalId") : "";
+        if (host === "plant" && !fieldId) { p.showAlert("pageAlert", "Choose the field where the plants are affected.", "error"); return; }
+        if (host === "animal" && !animalId) { p.showAlert("pageAlert", "Choose the animal that is affected.", "error"); return; }
         var cost = parseFloat(val("reportCost"));
         var payload = {
+            host:              host,
             type:              val("reportType"),
             name:              val("reportName").trim(),
             severity:          val("reportSeverity"),
@@ -489,7 +560,11 @@
     // ── Trends & Costs ───────────────────────────────────────────────────────
     function loadInsights() {
         var qs = "?months=" + encodeURIComponent(val("trendMonths"));
-        if (val("trendField")) qs += "&field_id=" + encodeURIComponent(val("trendField"));
+        var th = val("trendHost");
+        if (th) qs += "&host=" + encodeURIComponent(th);
+        // Fields only mean something for crop pests
+        document.getElementById("trendFieldWrap").hidden = th === "animal";
+        if (th !== "animal" && val("trendField")) qs += "&field_id=" + encodeURIComponent(val("trendField"));
         FFMS.api.get("/pest-disease-reports/insights" + qs).then(renderInsights).catch(function (err) {
             p.showAlert("pageAlert", err.message, "error");
         });
@@ -605,8 +680,8 @@
         }).join("");
     }
 
-    ["trendMonths", "trendField"].forEach(function (id) { document.getElementById(id).addEventListener("change", loadInsights); });
-    ["pestType", "pestSeverity"].forEach(function (id) { document.getElementById(id).addEventListener("change", loadReports); });
+    ["trendHost", "trendMonths", "trendField"].forEach(function (id) { document.getElementById(id).addEventListener("change", loadInsights); });
+    ["pestHost", "pestType", "pestSeverity"].forEach(function (id) { document.getElementById(id).addEventListener("change", loadReports); });
     document.getElementById("unresolvedOnly").addEventListener("change", function () {
         renderReports(this.checked ? allReports.filter(function (r) { return !parseInt(r.resolved); }) : allReports);
     });
@@ -618,6 +693,7 @@
     loadFieldsDropdowns();
     loadStockItems();
     loadAnimalsDropdown();
+    applyHost();
     loadKnowledge();
     loadReports();
 })();

@@ -98,7 +98,10 @@ class VisionController extends BaseController {
 
     /** $context replaces the field/animal description (used by tests/vision_eval.php to describe a test photo's crop). */
     private function analyse(string $bin, ?int $fieldId, ?int $animalId, string $note, ?string $context = null): array {
-        $kb = $this->db->query('SELECT id, name, type, affects, symptoms FROM pest_knowledge_base ORDER BY type, name')->fetchAll();
+        // Only the side of the guide that fits the photo: plant pests and diseases for a field, animal ones for an animal
+        $kbq = $this->db->prepare('SELECT id, name, type, affects, symptoms FROM pest_knowledge_base WHERE host = ? ORDER BY type, name');
+        $kbq->execute([$animalId && $context === null ? 'animal' : 'plant']);
+        $kb = $kbq->fetchAll();
         $lines = [];
         foreach ($kb as $k) $lines[] = "- {$k['name']} ({$k['type']}; affects: {$k['affects']}): " . mb_substr((string)$k['symptoms'], 0, 260);
 

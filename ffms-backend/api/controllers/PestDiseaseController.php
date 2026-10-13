@@ -33,6 +33,47 @@ class PestDiseaseController extends BaseController {
         return "({$a}field_id IN (SELECT id FROM fields WHERE farm_id = {$farmId}) OR {$a}animal_id IN (SELECT id FROM animals WHERE farm_id = {$farmId}))";
     }
 
+    /** A report is about plants (a field and its crop) or about animals (an animal), never both. */
+    private const HOSTS = ['plant', 'animal'];
+    /** Stock that does not fit: veterinary products are not for crops; crop chemicals, seed and fertiliser are not for animals. */
+    private const NOT_FOR = ['plant' => ['veterinary'], 'animal' => ['chemical', 'seed', 'fertilizer', 'feed', 'fuel', 'tool']];
+
+    /**
+     * Keep plant and animal reports apart, whatever sent the request:
+     *   - a plant report names a field (and may name its crop) and no animal; an animal report names an animal and no field;
+     *   - a target of the wrong kind is refused when sent, and cleared when it is left over from before the side changed;
+     *   - a name that the guide knows only on the other side ("Ticks" on a field, "Aphids" on a goat) is refused.
+     * $f holds the normalised fields being saved (including 'host' on create); $row is the stored report on an update.
+     */
+    private function separateHosts(array &$f, array $body, ?array $row): void {
+        $host = $f['host'] ?? $row['host'];
+        $sent = function (string $k) use ($body): bool { return !empty($body[$k]); };
+        if ($host === 'plant') {
+            if ($sent('animal_id')) $this->sendError('VALIDATION_ERROR', 'This report is about plants, so it is recorded against a field, not an animal.', 400, ['field' => 'animal_id']);
+            if ($row && $row['animal_id']) $f['animal_id'] = null;
+            $field = array_key_exists('field_id', $f) ? $f['field_id'] : ($row['field_id'] ?? null);
+            if (!$field) $this->sendError('VALIDATION_ERROR', 'Choose the field where the plants are affected.', 400, ['field' => 'field_id']);
+        } else {
+            if ($sent('field_id')) $this->sendError('VALIDATION_ERROR', 'This report is about animals, so it is recorded against an animal, not a field.', 400, ['field' => 'field_id']);
+            if ($sent('crop_id')) $this->sendError('VALIDATION_ERROR', 'A crop only applies to a report about plants.', 400, ['field' => 'crop_id']);
+            if ($row && $row['field_id']) $f['field_id'] = null;
+            if ($row && !empty($row['crop_id'])) $f['crop_id'] = null;
+            $animal = array_key_exists('animal_id', $f) ? $f['animal_id'] : ($row['animal_id'] ?? null);
+            if (!$animal) $this->sendError('VALIDATION_ERROR', 'Choose the animal that is affected.', 400, ['field' => 'animal_id']);
+        }
+        // The name must not belong only to the other side of the guide
+        $name = $f['name'] ?? ($row['name'] ?? '');
+        if ($name !== '' && !$this->matchKnowledge($name, null, $host)) {
+            $other = $host === 'plant' ? 'animal' : 'plant';
+            $q = $this->db->prepare("SELECT name FROM pest_knowledge_base WHERE host = ? AND (LOWER(name) = LOWER(?) OR FIND_IN_SET(LOWER(?), REPLACE(LOWER(COALESCE(aliases, '')), ', ', ',')) > 0) LIMIT 1");
+            $q->execute([$other, $name, $name]);
+            $hit = $q->fetchColumn();
+            if ($hit) {
+                $this->sendError('VALIDATION_ERROR', "{$hit} affects " . ($other === 'animal' ? 'animals' : 'plants') . ', not ' . ($host === 'animal' ? 'animals' : 'plants') . '. Choose ' . ($other === 'animal' ? 'Animals' : 'Plants') . ' and record it against ' . ($other === 'animal' ? 'the animal' : 'the field') . '.', 400, ['field' => 'name']);
+            }
+        }
+    }
+
     // ── Reports ──────────────────────────────────────────────────────────────
 
     private function reportSelect(): string {
@@ -72,6 +113,10 @@ class PestDiseaseController extends BaseController {
             $where[] = "p.field_id = ?";
             $params[] = (int)$_GET['field_id'];
         }
+        if (in_array($_GET['host'] ?? '', self::HOSTS, true)) {
+            $where[] = "p.host = ?";
+            $params[] = $_GET['host'];
+        }
 
         $sql = $this->reportSelect();
         if (!empty($where)) {
@@ -106,6 +151,10 @@ class PestDiseaseController extends BaseController {
 
         if (array_key_exists('type', $body)) {
             $out['type'] = in_array($body['type'], ['pest', 'disease'], true) ? $body['type'] : 'pest';
+        }
+        if (array_key_exists('host', $body) && $body['host'] !== null && $body['host'] !== '') {
+            if (!in_array($body['host'], self::HOSTS, true)) $this->sendError('VALIDATION_ERROR', 'Say whether it affects plants or animals.', 400, ['field' => 'host']);
+            $out['host'] = $body['host'];
         }
         if (array_key_exists('name', $body)) {
             $name = trim((string)$body['name']);
@@ -227,8 +276,14 @@ class PestDiseaseController extends BaseController {
     }
 
     /** The stock item and quantity a treatment used, when one was given: [item id, quantity] or [null, null]. */
-    private function productUsed(array $user, array $body): array {
+    private function productUsed(array $user, array $body, string $host = 'plant'): array {
         if (empty($body['item_id'])) return [null, null];
+        $cat = $this->db->prepare('SELECT item_name, category FROM inventory_items WHERE id = ?');
+        $cat->execute([(int)$body['item_id']]);
+        $it = $cat->fetch();
+        if ($it && in_array($it['category'], self::NOT_FOR[$host], true)) {
+            $this->sendError('VALIDATION_ERROR', "{$it['item_name']} is " . ($host === 'plant' ? 'a veterinary product, not for treating crops.' : 'not a veterinary product, so it is not for treating animals.'), 400, ['field' => 'item_id']);
+        }
         if (!RBAC::allows($user['role'], 'inventory', 'stock_movement')) {
             $this->sendError('FORBIDDEN', 'Your role cannot take stock out of inventory. Save the report without the product, or ask a manager.', 403);
         }
@@ -239,8 +294,8 @@ class PestDiseaseController extends BaseController {
     }
 
     /** Default follow-up date from the knowledge base when the caller asks for one without choosing a date. */
-    private function defaultFollowup(string $name, string $from): ?string {
-        $kb = $this->matchKnowledge($name);
+    private function defaultFollowup(string $name, string $from, ?string $host = null): ?string {
+        $kb = $this->matchKnowledge($name, null, $host);
         $days = $kb ? (int)$kb['followup_days'] : 5;
         return date('Y-m-d', strtotime($from . " +{$days} days"));
     }
@@ -251,16 +306,16 @@ class PestDiseaseController extends BaseController {
         $this->validateRequired($body, ['type', 'name', 'date']);
 
         $f = $this->normaliseFields($body);
+        // Plants or animals: chosen, or (for older callers) taken from whether an animal was named
+        $f['host'] = $f['host'] ?? (!empty($f['animal_id']) ? 'animal' : 'plant');
+        $this->separateHosts($f, $body, null);
         $fieldId  = $f['field_id']  ?? null;
         $animalId = $f['animal_id'] ?? null;
         if ($fieldId)  { $this->guard($user, 'field', (int)$fieldId); }
         if ($animalId) { $this->guard($user, 'animal', (int)$animalId); }
-        if (!$fieldId && !$animalId) {
-            $this->sendError('VALIDATION_ERROR', 'Report must target either a field or an animal.', 400);
-        }
 
         if (!empty($body['set_followup']) && empty($f['followup_date'])) {
-            $f['followup_date'] = $this->defaultFollowup($f['name'], $f['treatment_date'] ?? $f['date']);
+            $f['followup_date'] = $this->defaultFollowup($f['name'], $f['treatment_date'] ?? $f['date'], $f['host']);
         }
 
         $row = array_merge([
@@ -270,7 +325,7 @@ class PestDiseaseController extends BaseController {
         ], $f);
 
         // The product used for the treatment comes out of stock with the report, or neither is saved
-        [$itemId, $qtyUsed] = $this->productUsed($user, $body);
+        [$itemId, $qtyUsed] = $this->productUsed($user, $body, $f['host']);
         $farmOfReport = $this->farmIdFor($fieldId ? (int)$fieldId : null, $animalId ? (int)$animalId : null);
         if ($itemId) { $row['item_id'] = $itemId; $row['quantity_used'] = $qtyUsed; }
         $stockItem = null; $stockLeft = null;
@@ -326,8 +381,9 @@ class PestDiseaseController extends BaseController {
         $body = $this->getJsonBody();
         $f = $this->normaliseFields($body);
 
+        $this->separateHosts($f, $body, $existing);
         if (!empty($body['set_followup']) && empty($f['followup_date']) && empty($existing['followup_date'])) {
-            $f['followup_date'] = $this->defaultFollowup($f['name'] ?? $existing['name'], $f['treatment_date'] ?? $existing['treatment_date'] ?? $existing['date']);
+            $f['followup_date'] = $this->defaultFollowup($f['name'] ?? $existing['name'], $f['treatment_date'] ?? $existing['treatment_date'] ?? $existing['date'], $f['host'] ?? $existing['host']);
         }
         // Resolving a report closes out its follow-up
         if (!empty($f['resolved'])) {
@@ -338,11 +394,7 @@ class PestDiseaseController extends BaseController {
         $newAnimal = array_key_exists('animal_id', $f) ? $f['animal_id'] : $existing['animal_id'];
         if (array_key_exists('field_id', $f) && $f['field_id'] && (int)$f['field_id'] !== (int)$existing['field_id']) { $this->guard($user, 'field', (int)$f['field_id']); }
         if (array_key_exists('animal_id', $f) && $f['animal_id'] && (int)$f['animal_id'] !== (int)$existing['animal_id']) { $this->guard($user, 'animal', (int)$f['animal_id']); }
-        if (!$newField && !$newAnimal) {
-            $this->sendError('VALIDATION_ERROR', 'Report must target either a field or an animal.', 400);
-        }
-
-        [$itemId, $qtyUsed] = $this->productUsed($user, $body);
+        [$itemId, $qtyUsed] = $this->productUsed($user, $body, $f['host'] ?? $existing['host']);
         if ($itemId && !empty($existing['item_id'])) {
             $this->sendError('VALIDATION_ERROR', 'The product for this treatment was already taken out of stock. Correct the quantity on the Inventory page.', 400);
         }
@@ -395,13 +447,17 @@ class PestDiseaseController extends BaseController {
     public function listKnowledge(): void {
         Middleware::authorize('pest_knowledge', 'list');
         $rows = $this->db->query("
-            SELECT id, name, type, aliases, affects, symptoms, prevention, season, followup_days
-            FROM pest_knowledge_base ORDER BY type, name
+            SELECT id, name, type, host, aliases, affects, symptoms, prevention, season, followup_days
+            FROM pest_knowledge_base ORDER BY host DESC, type, name
         ")->fetchAll();
+        // ?host=plant|animal: only that side's pests and diseases (the report form offers only those)
+        if (in_array($_GET['host'] ?? '', self::HOSTS, true)) {
+            $rows = array_values(array_filter($rows, function ($r) { return $r['host'] === $_GET['host']; }));
+        }
         $this->sendSuccess($rows);
     }
 
-    private function matchKnowledge(string $name, ?string $type = null) {
+    private function matchKnowledge(string $name, ?string $type = null, ?string $host = null) {
         $name = trim($name);
         if ($name === '') return null;
 
@@ -416,6 +472,10 @@ class PestDiseaseController extends BaseController {
         if ($type && in_array($type, ['pest', 'disease'], true)) {
             $sql .= " AND type = ?";
             $params[] = $type;
+        }
+        if ($host && in_array($host, self::HOSTS, true)) {
+            $sql .= " AND host = ?";
+            $params[] = $host;
         }
         // Exact name first, then alias, then fuzzy
         $sql .= " ORDER BY (LOWER(name) = LOWER(?)) DESC, CHAR_LENGTH(name) DESC LIMIT 1";
@@ -466,8 +526,12 @@ class PestDiseaseController extends BaseController {
         $name     = trim((string)($_GET['name'] ?? ''));
         $severity = in_array($_GET['severity'] ?? '', ['low', 'medium', 'high'], true) ? $_GET['severity'] : 'medium';
         $fieldId  = !empty($_GET['field_id']) ? (int)$_GET['field_id'] : null;
+        $animalId = !empty($_GET['animal_id']) ? (int)$_GET['animal_id'] : null;
         $type     = $_GET['type'] ?? null;
         if ($fieldId) { $this->guard($user, 'field', $fieldId); }
+        if ($animalId) { $this->guard($user, 'animal', $animalId); }
+        // Advice only from the right side of the guide: a crop pest's treatment is no use on a goat
+        $host = in_array($_GET['host'] ?? '', self::HOSTS, true) ? $_GET['host'] : ($animalId ? 'animal' : ($fieldId ? 'plant' : null));
 
         if ($name === '') {
             $this->sendError('VALIDATION_ERROR', 'Provide the pest or disease name.', 400);
@@ -475,7 +539,7 @@ class PestDiseaseController extends BaseController {
 
         $disclaimer = 'General guidance only. Always follow the product label, use registered products, wear protective equipment, and confirm with your local agronomist or veterinarian.';
 
-        $kb = $this->matchKnowledge($name, $type);
+        $kb = $this->matchKnowledge($name, $type, $host);
         $field = null;
         if ($fieldId) {
             $s = $this->db->prepare("SELECT id, name, size_hectares, soil_type FROM fields WHERE id = ?");
@@ -498,10 +562,16 @@ class PestDiseaseController extends BaseController {
                 'name'       => $name,
                 'severity'   => $severity,
                 'field'      => $field,
-                'generic'    => [
-                    'Isolate or mark the affected plants or animals and note how fast it is spreading.',
-                    'Take clear photos and collect a sample to show your agronomist, extension officer or veterinarian.',
-                    'Start with the lowest-risk control (manual removal, hygiene) while you confirm the diagnosis.',
+                'host'       => $host,
+                'generic'    => $host === 'animal' ? [
+                    'Separate the affected animals from the rest of the herd or flock and check the others.',
+                    'Note what you see (scratching, hair loss, weight loss, diarrhoea) and how many animals are affected.',
+                    'Call your veterinarian or livestock officer before giving any medicine, and keep to the withdrawal period for meat, milk and eggs.',
+                    'Record what you give here so the outcome and cost are tracked.',
+                ] : [
+                    'Mark the affected plants and note how fast it is spreading across the field.',
+                    'Take clear photos and collect a sample to show your agronomist or extension officer.',
+                    'Start with the lowest-risk control (hand-picking, removing infected plants) while you confirm the diagnosis.',
                     'Record what you apply here so the outcome and cost are tracked.',
                 ],
                 'followup_days' => 3,
@@ -545,6 +615,7 @@ class PestDiseaseController extends BaseController {
             'matched'       => true,
             'name'          => $kb['name'],
             'type'          => $kb['type'],
+            'host'          => $kb['host'],
             'severity'      => $severity,
             'affects'       => $kb['affects'],
             'symptoms'      => $kb['symptoms'],
@@ -566,7 +637,8 @@ class PestDiseaseController extends BaseController {
         $months  = max(3, min(24, (int)($_GET['months'] ?? 6)));
         $fieldId = !empty($_GET['field_id']) ? (int)$_GET['field_id'] : null;
         if ($fieldId) { $this->guard($user, 'field', $fieldId); }
-        $fieldSql = ($fieldId ? " AND field_id = " . $fieldId : "") . " AND " . $this->pestScope($user)
+        $hostSql = in_array($_GET['host'] ?? '', self::HOSTS, true) ? " AND host = " . $this->db->quote($_GET['host']) : "";
+        $fieldSql = ($fieldId ? " AND field_id = " . $fieldId : "") . $hostSql . " AND " . $this->pestScope($user)
             . (!empty($_GET['farm_id']) ? " AND " . $this->pestFarm((int)$_GET['farm_id']) : "");
 
         $start     = date('Y-m-01', strtotime('first day of this month -' . ($months - 1) . ' months'));
