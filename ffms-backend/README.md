@@ -104,6 +104,10 @@ Each animal's **Profile** (Livestock → Profile) shows its details and its whol
 - Only the latest dose of each vaccine says when the next one is due, so alerts and the calendar no longer remind about a booster that was already given, nor about animals that were sold or died.
 - Upgrade a database with `php database/migrate_v18.php` (adds the new details to `animal_vaccinations` and fills in the target disease of existing records). Tests: `php tests/vaccination_history_test.php` (30 checks).
 
+## Crop history and AI-assisted comparison
+Every planting of a crop is a growing cycle with its own records (activities, sprays with target, rate, interval and result, harvests, pests, growth), and earlier cycles stay intact when the crop is planted again. **Crop History** compares the cycles of a crop in charts and side by side, lists each season's spray and fertiliser programme as a reference (never a prescription), and runs an analysis whose every figure is checked against the records; patterns over few seasons are labelled hypotheses and missing data is listed. See **`FFMS_Crop_History.md`**.
+- Upgrade a database with `php database/migrate_v19.php`. Tests: `php tests/crop_cycles_test.php` (39 checks, no AI or network needed).
+
 ## Farm Advisor
 Explainable, rules-based advice (irrigation, weather alerts, spray windows, disease risk, stock run-out, harvest & storage) driven by your records and a free weather forecast (Open-Meteo, no API key). See **`FFMS_Advisor.md`**. Verify it with `php tests/advisor_eval.php` (46 scenarios, no database or network needed).
 

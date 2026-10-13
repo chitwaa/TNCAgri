@@ -102,6 +102,7 @@ require_once __DIR__ . '/controllers/VisionController.php';
 require_once __DIR__ . '/controllers/WhatIfController.php';
 require_once __DIR__ . '/controllers/AutopilotController.php';
 require_once __DIR__ . '/controllers/OptionsController.php';
+require_once __DIR__ . '/controllers/CropCycleController.php';
 
 // Extract requested path
 $uri = $_SERVER['REQUEST_URI'] ?? '/';
@@ -483,6 +484,18 @@ try {
         (new VisionController())->link((int)$m[1]);
     } elseif ($path === '/vision/plan' && $method === 'POST') {
         (new VisionController())->plan();
+    } elseif ($path === '/crop-history' && $method === 'GET') {
+        (new CropCycleController())->crops();
+    } elseif ($path === '/crop-history/cycles' && $method === 'GET') {
+        (new CropCycleController())->cycles();
+    } elseif ($path === '/crop-history/analyse' && $method === 'POST') {
+        (new CropCycleController())->analyse();
+    } elseif ($path === '/crop-history/analyses' && $method === 'GET') {
+        (new CropCycleController())->analyses();
+    } elseif (preg_match('#^/crop-history/analyses/(\d+)$#', $path, $m) && $method === 'GET') {
+        (new CropCycleController())->analysis((int)$m[1]);
+    } elseif (preg_match('#^/crop-activities/(\d+)$#', $path, $m) && ($method === 'PUT' || $method === 'PATCH')) {
+        (new CropController())->updateActivity((int)$m[1]);
     } elseif ($path === '/options' && $method === 'GET') {
         (new OptionsController())->index();
     } elseif (preg_match('#^/options/(\d+)$#', $path, $m) && ($method === 'PUT' || $method === 'PATCH')) {

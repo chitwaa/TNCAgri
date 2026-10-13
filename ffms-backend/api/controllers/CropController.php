@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../services/CropCycles.php';
 /**
  * FFMS Crop Management & Prediction Controller
  * Database: MySQL 'ffms' (tables: crops, crop_activities, fields, farms)
@@ -102,11 +103,11 @@ class CropController extends BaseController {
         $c = $this->lifecycle($user, $c, $body, 0, 0.0);
 
         $stmt = $this->db->prepare("
-            INSERT INTO crops (field_id, crop_name, variety, planting_date, planting_density, area_ha, expected_harvest_date, status,
+            INSERT INTO crops (field_id, crop_name, variety, planting_date, season, planting_density, area_ha, expected_harvest_date, status,
                                actual_harvest_date, yield_kg, failed_date, failure_reason, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
         ");
-        $stmt->execute([$fieldId, $cropName, $variety, $c['planting_date'], $density, $areaHa, $c['expected_harvest_date'], $c['status'],
+        $stmt->execute([$fieldId, $cropName, $variety, $c['planting_date'], CropCycles::season($c['planting_date']), $density, $areaHa, $c['expected_harvest_date'], $c['status'],
                         $c['actual_harvest_date'], $c['yield_kg'], $c['failed_date'], $c['failure_reason']]);
         $cropId = (int)$this->db->lastInsertId();
 
@@ -157,12 +158,12 @@ class CropController extends BaseController {
 
         $stmt = $this->db->prepare("
             UPDATE crops SET
-                field_id = ?, crop_name = ?, variety = ?, planting_date = ?,
+                field_id = ?, crop_name = ?, variety = ?, planting_date = ?, season = ?,
                 planting_density = ?, area_ha = ?, expected_harvest_date = ?, status = ?,
                 actual_harvest_date = ?, yield_kg = ?, failed_date = ?, failure_reason = ?
             WHERE id = ?
         ");
-        $stmt->execute([$fieldId, $cropName, $variety, $c['planting_date'], $density, $areaHa, $c['expected_harvest_date'], $c['status'],
+        $stmt->execute([$fieldId, $cropName, $variety, $c['planting_date'], CropCycles::season($c['planting_date']), $density, $areaHa, $c['expected_harvest_date'], $c['status'],
                         $c['actual_harvest_date'], $c['yield_kg'], $c['failed_date'], $c['failure_reason'], $id]);
         if ($c['status'] !== $existing['status']) {
             Middleware::logAudit($user['id'], 'CROP_STATUS', $id, "{$cropName}: {$existing['status']} -> {$c['status']}" . ($c['status'] === 'failed' ? " ({$c['failure_reason']})" : ''));
@@ -281,6 +282,81 @@ class CropController extends BaseController {
 
     // --- Activities ---
 
+    /** An activity belongs to its crop's growing cycle: from 60 days before planting (soil preparation) to 30 days after it ended, and not in the future. */
+    private function activityInCycle(array $crop, string $date): void {
+        $d = DateTime::createFromFormat('Y-m-d', $date);
+        if (!$d || $d->format('Y-m-d') !== $date) $this->sendError('VALIDATION_ERROR', 'The date must be written as YYYY-MM-DD.', 400, ['field' => 'date']);
+        if ($date > date('Y-m-d')) $this->sendError('VALIDATION_ERROR', 'The date is in the future. Record work once it is done (plan it as a reminder).', 400, ['field' => 'date']);
+        if ($crop['planting_date'] && $date < date('Y-m-d', strtotime($crop['planting_date'] . ' -60 days'))) {
+            $this->sendError('VALIDATION_ERROR', "That is more than 60 days before {$crop['crop_name']} was planted ({$crop['planting_date']}), so it belongs to an earlier cycle.", 400, ['field' => 'date']);
+        }
+        $end = $crop['actual_harvest_date'] ?? null ?: ($crop['failed_date'] ?? null);
+        if ($end && $date > date('Y-m-d', strtotime($end . ' +30 days'))) {
+            $this->sendError('VALIDATION_ERROR', "This cycle of {$crop['crop_name']} ended on {$end}. Record the work on the crop that is in the field now.", 400, ['field' => 'date']);
+        }
+    }
+
+    /**
+     * The details of a spray or fertiliser application: what it was aimed at, the rate (dosage), the planned interval
+     * between applications, and the result seen afterwards (often filled in later). $old is the stored activity.
+     */
+    private function activityDetails(array $body, ?array $old, string $type): array {
+        $out = [];
+        foreach (['target' => 150, 'rate' => 80] as $f => $max) {
+            $v = array_key_exists($f, $body) ? $body[$f] : ($old[$f] ?? null);
+            $v = $v === null ? '' : trim((string)$v);
+            $out[$f] = $v === '' ? null : mb_substr($v, 0, $max);
+        }
+        $iv = array_key_exists('interval_days', $body) ? $body['interval_days'] : ($old['interval_days'] ?? null);
+        if ($iv === '' || $iv === null) $out['interval_days'] = null;
+        elseif (!is_numeric($iv) || (int)$iv < 1 || (int)$iv > 120) $this->sendError('VALIDATION_ERROR', 'The interval is a number of days between applications (1 to 120).', 400, ['field' => 'interval_days']);
+        else $out['interval_days'] = (int)$iv;
+        $oc = array_key_exists('outcome', $body) ? $body['outcome'] : ($old['outcome'] ?? null);
+        if ($oc === '' || $oc === null) $out['outcome'] = null;
+        elseif (!in_array($oc, self::OUTCOMES, true)) $this->sendError('VALIDATION_ERROR', 'The result must be effective, partly effective, not effective or too early to tell.', 400, ['field' => 'outcome']);
+        else $out['outcome'] = $oc;
+        // A target and a result only make sense for crop protection
+        if ($type !== 'spray') {
+            foreach (['target', 'outcome'] as $f) if ($out[$f] !== null && (array_key_exists($f, $body))) $this->sendError('VALIDATION_ERROR', ucfirst($f === 'target' ? 'a target pest or disease' : 'a spray result') . ' only applies to spraying.', 400, ['field' => $f]);
+            $out['target'] = null; $out['outcome'] = null;
+        }
+        if (!in_array($type, ['spray', 'fertilizer'], true)) {
+            if (array_key_exists('rate', $body) && $out['rate'] !== null) $this->sendError('VALIDATION_ERROR', 'A rate only applies to spraying and fertiliser.', 400, ['field' => 'rate']);
+            if (array_key_exists('interval_days', $body) && $out['interval_days'] !== null) $this->sendError('VALIDATION_ERROR', 'An interval only applies to spraying and fertiliser.', 400, ['field' => 'interval_days']);
+            $out['rate'] = null; $out['interval_days'] = null;
+        }
+        return $out;
+    }
+
+    private const OUTCOMES = ['effective', 'partial', 'ineffective', 'too_early'];
+
+    /**
+     * PUT /crop-activities/{id}: add what was learnt after the work (the spray's result), or correct its details and notes.
+     * The type, date, crop and any stock taken are not changed here: stock that came out of the store stays a stock movement.
+     */
+    public function updateActivity(int $id): void {
+        $user = Middleware::authorize('crop_activities', 'create');
+        $this->guard($user, 'activity', $id);
+        $s = $this->db->prepare('SELECT * FROM crop_activities WHERE id = ?');
+        $s->execute([$id]);
+        $old = $s->fetch();
+        $body = $this->getJsonBody();
+        foreach (['crop_id', 'type', 'date', 'item_id', 'quantity'] as $f) {
+            if (array_key_exists($f, $body) && (string)$body[$f] !== (string)$old[$f]) $this->sendError('VALIDATION_ERROR', 'Only the target, rate, interval, result and notes can be changed. To change anything else, record the activity again.', 400, ['field' => $f]);
+        }
+        $d = $this->activityDetails($body, $old, $old['type']);
+        $notes = array_key_exists('notes', $body) ? (trim((string)$body['notes']) !== '' ? mb_substr(trim((string)$body['notes']), 0, 2000) : null) : $old['notes'];
+        $this->db->prepare('UPDATE crop_activities SET target = ?, rate = ?, interval_days = ?, outcome = ?, notes = ?, updated_by = ?, updated_at = NOW() WHERE id = ?')
+            ->execute([$d['target'], $d['rate'], $d['interval_days'], $d['outcome'], $notes, $user['id'], $id]);
+        $changes = [];
+        foreach (['target', 'rate', 'interval_days', 'outcome'] as $f) if ((string)$old[$f] !== (string)$d[$f]) $changes[] = "{$f}: \"{$old[$f]}\" -> \"{$d[$f]}\"";
+        if ((string)$old['notes'] !== (string)$notes) $changes[] = 'notes changed';
+        Middleware::logAudit($user['id'], 'CROP_ACTIVITY_UPDATE', $id, $changes ? implode('; ', $changes) : 'No change');
+        $s = $this->db->prepare('SELECT a.*, i.item_name FROM crop_activities a LEFT JOIN inventory_items i ON i.id = a.item_id WHERE a.id = ?');
+        $s->execute([$id]);
+        $this->sendSuccess($s->fetch());
+    }
+
     public function listActivities(int $cropId): void {
         $user = Middleware::authorize('crop_activities', 'list');
         $this->guard($user, 'crop', $cropId);
@@ -310,9 +386,12 @@ class CropController extends BaseController {
         }
         if ($itemId && ($qty === null || $qty <= 0)) $this->sendError('VALIDATION_ERROR', 'How much of the product was used? Enter a quantity.', 400);
 
-        $crop = $this->db->prepare('SELECT crop_name FROM crops WHERE id = ?');
+        $crop = $this->db->prepare('SELECT * FROM crops WHERE id = ?');
         $crop->execute([$cropId]);
-        $cropName = (string)$crop->fetchColumn();
+        $cropRow = $crop->fetch();
+        $cropName = (string)$cropRow['crop_name'];
+        $this->activityInCycle($cropRow, (string)$date);
+        $d = $this->activityDetails($body, null, $type);
 
         $item = null; $newQty = null; $unit = null; $cost = null;
         $this->db->beginTransaction();
@@ -323,10 +402,10 @@ class CropController extends BaseController {
                 $cost = $unitCost !== null ? round($unitCost * $qty, 2) : null;
             }
             $stmt = $this->db->prepare("
-                INSERT INTO crop_activities (crop_id, type, date, notes, item_id, quantity, unit, cost, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
+                INSERT INTO crop_activities (crop_id, type, date, notes, item_id, quantity, unit, cost, target, rate, interval_days, outcome, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
             ");
-            $stmt->execute([$cropId, $type, $date, $notes, $itemId, $itemId ? $qty : null, $unit, $cost]);
+            $stmt->execute([$cropId, $type, $date, $notes, $itemId, $itemId ? $qty : null, $unit, $cost, $d['target'], $d['rate'], $d['interval_days'], $d['outcome']]);
             $actId = (int)$this->db->lastInsertId();
             $this->db->commit();
         } catch (FarmRuleError $e) {

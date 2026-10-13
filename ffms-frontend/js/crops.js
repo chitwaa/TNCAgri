@@ -76,7 +76,8 @@
         }
         var canEdit = p.can("crops", "update");
         body.innerHTML = crops.map(function (c) {
-            var actions = "<td class='actions'><button class='btn-secondary' onclick='openActivities(" + c.id + ")'>Activities</button>";
+            var actions = "<td class='actions'><button class='btn-secondary' onclick='openActivities(" + c.id + ")'>Activities</button>" +
+                (p.can("crop_history") ? "<a class='btn-secondary' href='crop-history.php?crop=" + encodeURIComponent(c.crop_name) + "&cycle=" + c.id + "'>History</a>" : "");
             if (canEdit) {
                 actions += "<button class='btn-edit' onclick='editCrop(" + c.id + ")'>Edit</button>";
                 if (p.can("crops", "delete")) {
@@ -157,8 +158,21 @@
         });
     }
 
+    // Planting a crop again starts a new growing cycle: say how many earlier ones there are to look back on
+    var cycleCounts = null;
+    document.getElementById("cropName").addEventListener("change", function () {
+        var name = this.value.trim(), hint = document.getElementById("cropCycleHint");
+        if (!name || document.getElementById("cropId").value || !p.can("crop_history")) { hint.innerHTML = ""; return; }
+        (cycleCounts ? Promise.resolve(cycleCounts) : FFMS.api.get("/crop-history").then(function (r) { cycleCounts = r || []; return cycleCounts; })).then(function (rows) {
+            var hit = rows.filter(function (r) { return r.crop_name.toLowerCase() === name.toLowerCase(); })[0];
+            hint.innerHTML = hit ? "This starts a new growing cycle. " + hit.cycles + " earlier cycle" + (+hit.cycles === 1 ? "" : "s") + " of " + p.escHtml(hit.crop_name) +
+                " stay on record: <a href='crop-history.php?crop=" + encodeURIComponent(hit.crop_name) + "' target='_blank' rel='noopener'>compare them</a> before choosing this season's programme." : "";
+        }).catch(function () {});
+    });
+
     document.getElementById("btnAddCrop").addEventListener("click", function () {
         clearForm();
+        document.getElementById("cropCycleHint").innerHTML = "";
         editing = null; lockStatuses(); applyStatus();
         document.getElementById("cropModalTitle").textContent = "Add Crop";
         p.openModal("cropModal");
@@ -244,14 +258,69 @@
     // ── Activities (fertilizer, spraying, weeding) ────────────────────────────
     var actCropId = null;
     var actType = document.getElementById("actType");
-    FFMS.lists.ready().then(function () { FFMS.lists.setup(actType, "crop_activity_type", { default: "fertilizer" }); });
+    var actStore = {};
+    var OUTCOME_LABEL = { effective: "Effective", partial: "Partly effective", ineffective: "Not effective", too_early: "Too early to tell" };
+    /** Spray details (target, result) only for spraying; a rate and interval for spraying and fertiliser. */
+    function applyActType() {
+        var t = actType.value, spray = t === "spray", rated = spray || t === "fertilizer";
+        document.getElementById("actRateRow").hidden = !rated;
+        document.getElementById("actResultRow").hidden = !rated;
+        document.getElementById("actTargetGroup").hidden = !spray;
+        document.getElementById("actOutcomeGroup").hidden = !spray;
+        if (!spray) { document.getElementById("actTarget").value = ""; document.getElementById("actOutcome").value = ""; }
+        if (!rated) { document.getElementById("actRate").value = ""; document.getElementById("actInterval").value = ""; }
+    }
+    actType.addEventListener("change", applyActType);
+    FFMS.api.get("/pest-knowledge?host=plant").then(function (rows) {
+        document.getElementById("actTargets").innerHTML = (rows || []).map(function (k) { return "<option value=\"" + p.escHtml(k.name) + "\">"; }).join("");
+    }).catch(function () {});
+
+    /** Edit an activity's details: the target, rate, interval, result and notes. Its type, date and stock stay as recorded. */
+    function editActivity(id) {
+        var a = actStore[id]; if (!a) return;
+        document.getElementById("actEditId").value = id;
+        FFMS.lists.set(actType, a.type); applyActType();
+        actType.disabled = true;
+        ["actDate", "actItem", "actQty"].forEach(function (i) { document.getElementById(i).disabled = true; });
+        document.getElementById("actDate").value = a.date;
+        document.getElementById("actTarget").value = a.target || "";
+        document.getElementById("actRate").value = a.rate || "";
+        document.getElementById("actInterval").value = a.interval_days || "";
+        document.getElementById("actOutcome").value = a.outcome || "";
+        document.getElementById("actNotes").value = a.notes || "";
+        document.getElementById("actFormTitle").textContent = "Details of the " + FFMS.lists.label("crop_activity_type", a.type).toLowerCase() + " on " + p.fmtDate(a.date);
+        document.getElementById("actSubmit").textContent = "Save details";
+        document.getElementById("actCancelEdit").hidden = false;
+        document.getElementById("activityForm").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+    function resetActForm() {
+        document.getElementById("actEditId").value = "";
+        actType.disabled = false;
+        ["actDate", "actItem", "actQty"].forEach(function (i) { document.getElementById(i).disabled = false; });
+        ["actTarget", "actRate", "actInterval", "actOutcome", "actNotes", "actQty"].forEach(function (i) { document.getElementById(i).value = ""; });
+        document.getElementById("actDate").value = new Date().toISOString().split("T")[0];
+        document.getElementById("actFormTitle").textContent = "Record an activity";
+        document.getElementById("actSubmit").textContent = "Save activity";
+        document.getElementById("actCancelEdit").hidden = true;
+        applyActType();
+    }
+    document.getElementById("actCancelEdit").addEventListener("click", resetActForm);
+    document.getElementById("activityList").addEventListener("click", function (e) {
+        var b = e.target.closest("button[data-act-edit]");
+        if (b) editActivity(+b.getAttribute("data-act-edit"));
+    });
+    FFMS.lists.ready().then(function () { FFMS.lists.setup(actType, "crop_activity_type", { default: "fertilizer" }); applyActType(); });
 
     function renderActivities(list) {
         document.getElementById("activityList").innerHTML = list.length ?
-            "<div class='table-wrap' style='box-shadow:none;'><table class='data-table'><thead><tr><th>Date</th><th>Activity</th><th>Product used</th><th>Details</th></tr></thead><tbody>" +
+            "<div class='table-wrap' style='box-shadow:none;'><table class='data-table'><thead><tr><th>Date</th><th>Activity</th><th>Product used</th><th>Rate, target, result</th><th>Notes</th><th></th></tr></thead><tbody>" +
             list.map(function (a) {
+                actStore[a.id] = a;
                 var used = a.item_id ? p.escHtml(parseFloat(a.quantity).toLocaleString() + " " + (a.unit || "") + " " + (a.item_name || "")) + (a.cost != null ? "<div class='cell-sub'>K " + parseFloat(a.cost).toLocaleString("en-GB", { minimumFractionDigits: 2 }) + "</div>" : "") : "—";
-                return "<tr><td>" + p.fmtDate(a.date) + "</td><td><span class='badge badge-blue'>" + p.escHtml(FFMS.lists.label("crop_activity_type", a.type)) + "</span></td><td>" + used + "</td><td>" + p.escHtml(a.notes || "—") + "</td></tr>";
+                var det = [a.rate, a.target ? "against " + a.target : "", a.interval_days ? "every " + a.interval_days + " days" : ""].filter(Boolean).map(p.escHtml).join("<br>");
+                if (a.type === "spray") det += (det ? "<br>" : "") + (a.outcome ? "<span class='badge badge-" + ({ effective: "green", partial: "yellow", ineffective: "red" }[a.outcome] || "grey") + "'>" + OUTCOME_LABEL[a.outcome] + "</span>" : "<span class='cell-sub'>result not recorded</span>");
+                var edit = p.can("crop_activities", "create") ? "<button type='button' class='btn-edit btn-sm' data-act-edit='" + a.id + "'>" + (a.type === "spray" && !a.outcome ? "Add result" : "Edit") + "</button>" : "";
+                return "<tr><td>" + p.fmtDate(a.date) + "</td><td><span class='badge badge-blue'>" + p.escHtml(FFMS.lists.label("crop_activity_type", a.type)) + "</span></td><td>" + used + "</td><td>" + (det || "—") + "</td><td>" + p.escHtml(a.notes || "—") + "</td><td class='actions'>" + edit + "</td></tr>";
             }).join("") + "</tbody></table></div>" : "<p class='state-empty'>No activities recorded for this crop yet.</p>";
     }
 
@@ -276,21 +345,31 @@
         document.getElementById("activityModalTitle").textContent = "Activities — " + (c.crop_name || "crop") + (c.field_name ? " (" + c.field_name + ")" : "");
         document.getElementById("activityList").innerHTML = "<p class='state-loading'>Loading…</p>";
         document.getElementById("actDate").value = new Date().toISOString().split("T")[0];
-        document.getElementById("actNotes").value = "";
-        document.getElementById("actQty").value = "";
+        resetActForm();
         loadActItems(c.farm_id);
         p.openModal("activityModal");
         FFMS.api.get("/crops/" + cropId + "/activities").then(renderActivities).catch(function (err) { p.showAlert("pageAlert", err.message, "error"); });
     };
     document.getElementById("activityForm").addEventListener("submit", function (e) {
         e.preventDefault();
+        var details = { target: document.getElementById("actTarget").value.trim() || null, rate: document.getElementById("actRate").value.trim() || null,
+                        interval_days: document.getElementById("actInterval").value || null, outcome: document.getElementById("actOutcome").value || null,
+                        notes: document.getElementById("actNotes").value.trim() || null };
+        var editId = document.getElementById("actEditId").value;
+        if (editId) {
+            FFMS.api.put("/crop-activities/" + editId, details).then(function () {
+                p.showAlert("pageAlert", "Activity details saved.", "success"); resetActForm();
+                return FFMS.api.get("/crops/" + actCropId + "/activities");
+            }).then(renderActivities).catch(function (err) { p.showAlert("pageAlert", err.message, "error"); });
+            return;
+        }
         var problem = FFMS.lists.problem(actType);
         if (problem) { p.showAlert("pageAlert", problem, "error"); return; }
-        var body = Object.assign(FFMS.lists.values(actType, "type"), { date: document.getElementById("actDate").value, notes: document.getElementById("actNotes").value.trim() || null });
+        var body = Object.assign(FFMS.lists.values(actType, "type"), { date: document.getElementById("actDate").value }, details);
         var it = document.getElementById("actItem").value;
         if (it) { body.item_id = parseInt(it, 10); body.quantity = parseFloat(document.getElementById("actQty").value); }
         FFMS.api.post("/crops/" + actCropId + "/activities", body).then(function (a) {
-            document.getElementById("actNotes").value = ""; document.getElementById("actQty").value = "";
+            resetActForm();
             if (body.type_other) FFMS.lists.refresh();     // the new activity type is on the list now
             if (a && a.item_id) { p.showAlert("pageAlert", "Activity saved. " + a.quantity + " " + (a.unit || "") + " of " + (a.item_name || "the product") + " came out of stock.", "success"); loadActItems((cropStore[actCropId] || {}).farm_id); }
             return FFMS.api.get("/crops/" + actCropId + "/activities");

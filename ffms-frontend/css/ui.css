@@ -1323,3 +1323,27 @@ path.lm-alert, path.lm-thirsty { animation: lmPulse 1.8s ease-in-out infinite; }
 .animal-facts span { display: block; font-size: 0.74rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 2px; }
 .vac-summary { margin: 4px 0 10px; line-height: 1.6; }
 .summary-card.tone-warn .s-value { color: var(--warn); }
+
+/* Crop history: picking the cycles to compare, the comparison table, programmes and the analysis */
+.cycle-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 4px 0 14px; }
+.cycle-pick-label { font-weight: 600; color: var(--muted); font-size: 0.85rem; }
+.cycle-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.cycle-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); cursor: pointer; font-size: 0.85rem; }
+.cycle-chip small { color: var(--muted); }
+.cycle-chip.is-focus { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand); }
+.chart-wrap.chart-tall { height: 260px; }
+.chart-note { margin: 8px 0 0; font-size: 0.8rem; color: var(--muted); }
+.compare-table th[scope=row] { white-space: nowrap; color: var(--muted); font-weight: 600; }
+.compare-table .is-best { color: var(--green); }
+.gap-list { margin: 0; padding-left: 16px; font-size: 0.8rem; color: var(--muted); }
+.reference-banner { margin: 0 0 12px; padding: 10px 12px; border-left: 3px solid var(--warn); background: var(--warn-bg); color: var(--text-2); border-radius: 0 var(--radius) var(--radius) 0; font-size: 0.88rem; }
+.programme { border-top: 1px solid var(--border); padding: 10px 0; }
+.programme summary { cursor: pointer; }
+.programme .table-wrap { margin-top: 8px; }
+.analysis-meta { font-size: 0.85rem; color: var(--muted); margin-bottom: 8px; }
+.analysis-summary { font-size: 1rem; line-height: 1.6; }
+.finding-list { margin: 0; padding-left: 0; list-style: none; }
+.finding-list li { padding: 8px 0; border-bottom: 1px solid var(--border); line-height: 1.55; }
+.wx-banner.warn { border-color: var(--warn); }
+@media (max-width: 760px) { .chart-wrap.chart-tall { height: 300px; } .cycle-chip { width: 100%; } }
+.form-row-2[hidden] { display: none !important; }

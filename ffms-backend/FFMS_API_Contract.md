@@ -168,6 +168,16 @@ Each returns a summarized JSON the frontend renders as a table/chart — no new 
 ## 21. Security & User Management
 Covered under Auth & Users above, plus role-based access — see the Security Spec doc for the middleware contract.
 
+## Crop history (growing cycles)
+```
+GET  /crop-history                                  crops with their number of cycles
+GET  /crop-history/cycles?crop=Maize[&ids=1,2][&farm_id=]   every cycle as figures + the rule-based comparison
+POST /crop-history/analyse { crop, ids?, farm_id?, refresh? }   grounded analysis (AI, or rules), saved
+GET  /crop-history/analyses?crop=  /crop-history/analyses/{id}  earlier analyses
+PUT  /crop-activities/{id} { target, rate, interval_days, outcome, notes }   add a spray's result later
+```
+Activities also accept `target`, `rate`, `interval_days` and `outcome` (spraying; rate and interval also fertiliser).
+
 ## Plant pests and animal pests
 `host` is `plant` or `animal` on guide entries and on reports.
 ```

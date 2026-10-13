@@ -20,7 +20,8 @@ class OptionLists {
      */
     public const LISTS = [
         'crop_activity_type' => ['noun' => 'activity type', 'table' => 'crop_activities', 'column' => 'type', 'resource' => 'crop_activities',
-            'options' => [['fertilizer', 'Fertilizer / manure'], ['spray', 'Spraying (crop protection)'], ['weeding', 'Weeding']]],
+            'options' => [['land_prep', 'Soil preparation (ploughing, ridging)'], ['planting', 'Planting / sowing'], ['fertilizer', 'Fertilizer / manure'],
+                          ['spray', 'Spraying (crop protection)'], ['irrigation', 'Irrigation'], ['weeding', 'Weeding']]],
         'crop_failure_reason' => ['noun' => 'reason the crop failed', 'table' => 'crops', 'column' => 'failure_reason', 'resource' => 'crops',
             'options' => [['drought', 'Drought / too little rain'], ['flood', 'Flooding or waterlogging'], ['pest', 'Pests'], ['disease', 'Disease'], ['hail', 'Hail or storm'],
                           ['poor_germination', 'Poor germination'], ['frost', 'Frost'], ['animals', 'Animals or theft']]],
