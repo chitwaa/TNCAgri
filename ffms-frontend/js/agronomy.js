@@ -204,7 +204,11 @@
         searchPlaceholder: "Search crop…", empty: "No measurements yet.", emptyHelp: "Measure a few plants now and then. Real measurements make growth tracking more than an estimate from dates.",
         columns: [
             { label: "Date", render: function (r) { return f.date(r.measure_date); } },
-            { label: "Crop", render: function (r) { return f.sub(r.crop_name, r.planting_date ? "Planted " + f.date(r.planting_date) : ""); } },
+            { label: "Crop", render: function (r) {
+                var planted = r.planting_date ? "Planted " + f.date(r.planting_date) : "";
+                var history = p.can("crop_history") ? "<a href='crop-history.php?crop=" + encodeURIComponent(r.crop_name) + "'>Crop history</a>" : "";
+                return "<strong>" + esc(r.crop_name) + "</strong><div class='cell-sub'>" + esc(planted) + (planted && history ? " · " : "") + history + "</div>";
+            } },
             { label: "Height", render: function (r) { return r.height_cm != null ? f.num(r.height_cm, 1) + " cm" : "—"; } },
             { label: "Leaves", render: function (r) { return r.leaf_count != null ? r.leaf_count : "—"; } },
             { label: "Canopy cover", render: function (r) { return r.canopy_pct != null ? f.bar(r.canopy_pct) : "—"; } },
