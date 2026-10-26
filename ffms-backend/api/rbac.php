@@ -182,6 +182,11 @@ class RBAC {
             // ... and only an administrator tidies them up (Dropdown lists page: fix a spelling, remove an unused option)
             'option_lists'     => ['view' => self::X, 'update' => self::X, 'delete' => self::X],
             'reports'       => ['generate' => ['admin', 'farm_owner', 'manager', 'agronomist', 'accountant']],
+
+            // ── Developer / presentation mode ────────────────────────────────
+            // Lets Sprout answer technical questions about the system's own source code.
+            // Restricted to administrators and farm owners (not field staff).
+            'codebase'      => ['search' => self::OX],
         ];
     }
 

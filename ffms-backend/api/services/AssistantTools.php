@@ -17,6 +17,7 @@ foreach (['Dashboard', 'Crop', 'Weather', 'Inventory', 'Livestock', 'PestDisease
 require_once __DIR__ . '/../advisor_core/Advisor.php';
 require_once __DIR__ . '/AssistantActions.php';
 require_once __DIR__ . '/WhatIf.php';
+require_once __DIR__ . '/CodebaseSearch.php';
 
 final class AssistantTools {
     /** Tests replace this to run stand-in controllers. */
@@ -234,6 +235,44 @@ final class AssistantTools {
                 function ($u, $a) { $r = self::call('SalesController', 'listOrders', ['farm_id' => self::farmId($u, $a['farm'] ?? null)]) ?: [];
                     $open = array_values(array_filter($r, function ($x) { return $x['status'] === 'pending'; }));
                     return ['orders_total' => count($r), 'pending' => count($open), 'pending_orders' => self::slim($open, ['customer_name', 'crop_name', 'quantity_kg', 'total', 'order_date'], 10), 'latest' => self::slim($r, ['customer_name', 'crop_name', 'quantity_kg', 'total', 'status', 'order_date'], 8)]; }],
+
+            // ── Codebase tools: only offered to admin / farm_owner ────────────
+            'search_codebase' => ['codebase', 'search',
+                'Search the system\'s PHP source files for a keyword and return matching lines with context. Use this to answer technical questions about how the system works: "how does form validation work", "where is JWT verified", "how are permissions checked", "what does the autopilot do". Give a short, specific keyword (e.g. "validate", "JWT", "RBAC::allows", "stockMovement").',
+                ['type' => 'object', 'properties' => [
+                    'keyword' => ['type' => 'string', 'description' => 'The term to search for in the source code, e.g. "validate", "sanitize", "jwt", "RBAC::allows"'],
+                    'max_matches' => ['type' => 'integer', 'description' => 'Maximum results to return (default 8, max 12)'],
+                ], 'required' => ['keyword']], false,
+                function ($u, $a) {
+                    $kw = trim((string)($a['keyword'] ?? ''));
+                    if ($kw === '') throw new RuntimeException('A keyword is required.');
+                    $max = max(1, min(12, (int)($a['max_matches'] ?? 8)));
+                    $hits = CodebaseSearch::search($kw, $max);
+                    if (!$hits) return ['found' => 0, 'note' => 'No source files contain "' . $kw . '". Try a shorter or different term.'];
+                    return ['found' => count($hits), 'keyword' => $kw, 'matches' => $hits];
+                }],
+
+            'read_source_file' => ['codebase', 'search',
+                'Read the contents of one PHP source file (or a named function / class inside it). Use this after search_codebase identifies the right file. Path is relative to api/, e.g. "controllers/AuthController.php" or "services/AssistantTools.php". Optionally pass a selector (function or class name) to get just that block.',
+                ['type' => 'object', 'properties' => [
+                    'path'     => ['type' => 'string', 'description' => 'Relative path inside api/, e.g. "controllers/CropController.php"'],
+                    'selector' => ['type' => 'string', 'description' => 'Optional function or class name to extract, e.g. "createCrop" or "RBAC"'],
+                ], 'required' => ['path']], false,
+                function ($u, $a) {
+                    $result = CodebaseSearch::read(trim((string)($a['path'] ?? '')), trim((string)($a['selector'] ?? '')));
+                    if (isset($result['error'])) throw new RuntimeException($result['error']);
+                    return $result;
+                }],
+
+            'list_source_files' => ['codebase', 'search',
+                'List the PHP source files in the api/ folder (or a sub-folder). Useful to orient yourself before reading a file. Pass a sub-path like "controllers" or "services" to narrow it down.',
+                ['type' => 'object', 'properties' => [
+                    'path'      => ['type' => 'string', 'description' => 'Sub-folder to list, e.g. "controllers" or "services". Leave blank for the api/ root.'],
+                    'recursive' => ['type' => 'boolean', 'description' => 'Set true to list all files recursively.'],
+                ]], false,
+                function ($u, $a) {
+                    return CodebaseSearch::listFiles(trim((string)($a['path'] ?? '')), !empty($a['recursive']));
+                }],
         ];
     }
 
