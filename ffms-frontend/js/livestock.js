@@ -140,7 +140,15 @@
         document.getElementById("animalBreed").value       = a.breed || "";
         document.getElementById("animalDob").value         = a.dob || "";
         document.getElementById("animalSex").value         = a.sex || "female";
-        document.getElementById("animalStatusSel").value   = a.status;
+
+        // If the animal is sold or dead, add that option temporarily so existing
+        // records are not silently changed on save. New animals are always alive.
+        var sel = document.getElementById("animalStatusSel");
+        sel.innerHTML = "<option value='alive'>Alive</option>";
+        if (a.status === "sold") sel.innerHTML += "<option value='sold'>Sold</option>";
+        if (a.status === "dead") sel.innerHTML += "<option value='dead'>Dead</option>";
+        sel.value = a.status;
+
         document.getElementById("animalModalTitle").textContent = "Edit Animal";
         p.openModal("animalModal");
     };
@@ -176,8 +184,11 @@
     function clearForm() {
         ["animalId","animalFarmId","animalTag","animalSpeciesInput","animalBreed","animalDob"]
             .forEach(function (i) { document.getElementById(i).value = ""; });
-        document.getElementById("animalSex").value       = "female";
-        document.getElementById("animalStatusSel").value = "alive";
+        document.getElementById("animalSex").value = "female";
+        // Reset status dropdown to alive-only (sold/dead may have been added by editAnimal)
+        var sel = document.getElementById("animalStatusSel");
+        sel.innerHTML = "<option value='alive'>Alive</option>";
+        sel.value = "alive";
     }
 
     ["animalSearch","animalSpecies","animalStatus","animalVacc"].forEach(function (id) {

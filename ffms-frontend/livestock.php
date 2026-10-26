@@ -81,8 +81,6 @@
             <div class="form-group"><label>Status</label>
                 <select id="animalStatusSel">
                     <option value="alive">Alive</option>
-                    <option value="sold">Sold</option>
-                    <option value="dead">Dead</option>
                 </select>
             </div>
             <div class="modal-actions">
