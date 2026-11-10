@@ -62,7 +62,7 @@
                         <option value="planned">Planned</option>
                         <option value="growing">Growing</option>
                         <option value="harvested">Harvested</option>
-                        <option value="failed">Failed</option>
+                        
                     </select>
                     <small class="field-hint" id="cropStatusHint"></small>
                 </div>
