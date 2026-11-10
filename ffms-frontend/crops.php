@@ -24,8 +24,7 @@
         <option value="planned">Planned</option>
         <option value="growing">Growing</option>
         <option value="harvested">Harvested</option>
-        <option value="failed">Failed</option>
-    </select>
+        </select>
 </div>
 
 <div class="table-wrap">
