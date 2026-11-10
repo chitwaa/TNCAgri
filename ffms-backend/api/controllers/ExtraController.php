@@ -1003,10 +1003,9 @@ class ExtraController extends BaseController {
             Middleware::logAudit($user['id'], 'QUOTATION_REJECT', $id, "Rejected quotation {$id}");
         } else {
             if ((float)$q['unit_price'] <= 0) $this->sendError('VALIDATION_ERROR', 'Enter the quoted price before accepting.', 400);
-            $total = round((float)$q['quantity'] * (float)$q['unit_price'], 2);
             $this->db->beginTransaction();
-            $this->db->prepare("INSERT INTO purchase_orders (supplier_id, item_description, quantity, unit_cost, total, status, order_date, farm_id) VALUES (?, ?, ?, ?, ?, 'pending', CURDATE(), ?)")
-                ->execute([$q['supplier_id'], $q['item_description'], $q['quantity'], $q['unit_price'], $total, $farmId]);
+            $this->db->prepare("INSERT INTO purchase_orders (supplier_id, item_description, quantity, unit_cost, status, order_date, farm_id) VALUES (?, ?, ?, ?, 'pending', CURDATE(), ?)")
+                ->execute([$q['supplier_id'], $q['item_description'], $q['quantity'], $q['unit_price'], $farmId]);
             $po = (int)$this->db->lastInsertId();
             $this->db->prepare("UPDATE quotations SET status = 'accepted', purchase_order_id = ? WHERE id = ?")->execute([$po, $id]);
             $this->db->commit();
